@@ -1,0 +1,43 @@
+name: Gerar APK TI Controle
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar codigo
+        uses: actions/checkout@v4
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Instalar Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Preparar Android
+        working-directory: ti_controle_flutter
+        run: flutter create . --platforms=android
+
+      - name: Instalar dependencias
+        working-directory: ti_controle_flutter
+        run: flutter pub get
+
+      - name: Compilar APK
+        working-directory: ti_controle_flutter
+        run: flutter build apk --debug
+
+      - name: Disponibilizar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: TI-Controle-APK
+          path: ti_controle_flutter/build/app/outputs/flutter-apk/app-debug.apk
