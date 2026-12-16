@@ -1,3 +1,4 @@
+
 name: Gerar APK TI Controle
 
 on:
@@ -13,6 +14,28 @@ jobs:
       - name: Baixar codigo
         uses: actions/checkout@v4
 
+      - name: Extrair projeto Flutter
+        run: |
+          ZIP_FILE=$(find . -maxdepth 1 -type f -iname 'ti_controle_*.zip' -print -quit)
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "Arquivo ZIP nao encontrado!"
+            exit 1
+          fi
+
+          mkdir -p extracted
+          unzip -q "$ZIP_FILE" -d extracted
+
+          PUBSPEC=$(find extracted -name pubspec.yaml -print -quit)
+
+          if [ -z "$PUBSPEC" ]; then
+            echo "pubspec.yaml nao encontrado dentro do ZIP!"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$PUBSPEC")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
       - name: Configurar Java
         uses: actions/setup-java@v4
         with:
@@ -25,19 +48,19 @@ jobs:
           channel: stable
 
       - name: Preparar Android
-        working-directory: ti_controle_flutter
+        working-directory: ${{ env.PROJECT_DIR }}
         run: flutter create . --platforms=android
 
       - name: Instalar dependencias
-        working-directory: ti_controle_flutter
+        working-directory: ${{ env.PROJECT_DIR }}
         run: flutter pub get
 
       - name: Compilar APK
-        working-directory: ti_controle_flutter
+        working-directory: ${{ env.PROJECT_DIR }}
         run: flutter build apk --debug
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
           name: TI-Controle-APK
-          path: ti_controle_flutter/build/app/outputs/flutter-apk/app-debug.apk
+          path: ${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-debug.apk
