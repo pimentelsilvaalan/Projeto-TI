@@ -1,6 +1,7 @@
 
 name: Gerar APK TI Controle
-
+permissions:
+  contents: write
 on:
   workflow_dispatch:
   push:
@@ -59,8 +60,21 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         run: flutter build apk --debug
 
+
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
           name: TI-Controle-APK
           path: ${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-debug.apk
+
+      - name: Publicar APK para download direto
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-latest
+          name: TI Controle - APK
+          body: Versão mais recente do aplicativo TI Controle.
+          files: ${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-debug.apk
+          overwrite_files: true
+          make_latest: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
