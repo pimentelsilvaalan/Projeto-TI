@@ -1,5 +1,4 @@
 
-
 import 'dart:io';
 import 'package:csv/csv.dart';
 import 'package:flutter/material.dart';
@@ -19,38 +18,39 @@ class TiControleApp extends StatelessWidget {
   const TiControleApp({super.key});
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-        title: 'TI Controle',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xFF174A7E),
-          ),
-          useMaterial3: true,
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'TI Controle',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF174A7E),
         ),
-        home: const HomePage(),
-      );
+        useMaterial3: true,
+      ),
+      home: const HomePage(),
+    );
+  }
 }
 
 class TripRecord {
   final int id;
   final String technician;
-  final String store;
   final String status;
 
   const TripRecord({
     required this.id,
     required this.technician,
-    required this.store,
     required this.status,
   });
 
-  static TripRecord fromMap(Map<String, Object?> m) => TripRecord(
-        id: m['id'] as int,
-        technician: m['technician'] as String,
-        store: m['store'] as String,
-        status: m['status'] as String,
-      );
+  factory TripRecord.fromMap(Map<String, Object?> m) {
+    return TripRecord(
+      id: m['id'] as int,
+      technician: m['technician'] as String,
+      status: m['status'] as String,
+    );
+  }
 }
 
 class EventRecord {
@@ -87,18 +87,20 @@ class EventRecord {
         'accuracy_m': accuracy,
       };
 
-  static EventRecord fromMap(Map<String, Object?> m) => EventRecord(
-        id: m['id'] as int?,
-        tripId: m['trip_id'] as int,
-        technician: m['technician'] as String,
-        event: m['event'] as String,
-        store: m['store'] as String,
-        timestamp:
-            DateTime.parse(m['timestamp_utc'] as String).toLocal(),
-        latitude: (m['latitude'] as num).toDouble(),
-        longitude: (m['longitude'] as num).toDouble(),
-        accuracy: (m['accuracy_m'] as num).toDouble(),
-      );
+  factory EventRecord.fromMap(Map<String, Object?> m) {
+    return EventRecord(
+      id: m['id'] as int?,
+      tripId: m['trip_id'] as int,
+      technician: m['technician'] as String,
+      event: m['event'] as String,
+      store: m['store'] as String,
+      timestamp:
+          DateTime.parse(m['timestamp_utc'] as String).toLocal(),
+      latitude: (m['latitude'] as num).toDouble(),
+      longitude: (m['longitude'] as num).toDouble(),
+      accuracy: (m['accuracy_m'] as num).toDouble(),
+    );
+  }
 }
 
 class LocalDatabase {
@@ -117,15 +119,13 @@ class LocalDatabase {
 
     _db = await openDatabase(
       dbPath,
-      version: 2,
+      version: 3,
       onCreate: (db, version) async {
         await createTables(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
-        if (oldVersion < 2) {
-          await db.execute('DROP TABLE IF EXISTS events');
-          await db.execute('DROP TABLE IF EXISTS trips');
-          await createTables(db);
+        if (oldVersion < 3) {
+          await createCallsTable(db);
         }
       },
     );
@@ -160,11 +160,34 @@ class LocalDatabase {
         FOREIGN KEY (trip_id) REFERENCES trips(id)
       )
     ''');
+
+    await createCallsTable(db);
+  }
+
+  Future<void> createCallsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS service_calls (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        trip_id INTEGER NOT NULL,
+        technician TEXT NOT NULL,
+        ticket TEXT NOT NULL,
+        location TEXT NOT NULL,
+        started_at_utc TEXT NOT NULL,
+        finished_at_utc TEXT,
+        observation TEXT NOT NULL DEFAULT '',
+        start_latitude REAL,
+        start_longitude REAL,
+        start_accuracy_m REAL,
+        end_latitude REAL,
+        end_longitude REAL,
+        end_accuracy_m REAL,
+        FOREIGN KEY (trip_id) REFERENCES trips(id)
+      )
+    ''');
   }
 
   Future<TripRecord> createTrip(String technician) async {
-    final db = await database;
-    final id = await db.insert('trips', {
+    final id = await (await database).insert('trips', {
       'technician': technician,
       'store': '',
       'status': 'active',
@@ -174,7 +197,6 @@ class LocalDatabase {
     return TripRecord(
       id: id,
       technician: technician,
-      store: '',
       status: 'active',
     );
   }
@@ -216,20 +238,11 @@ class LocalDatabase {
     );
   }
 
-  Future<void> updateTripStore(int id, String store) async {
-    await (await database).update(
-      'trips',
-      {'store': store},
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+  Future<void> insertEvent(EventRecord event) async {
+    await (await database).insert('events', event.toMap());
   }
 
-  Future<void> insert(EventRecord record) async {
-    await (await database).insert('events', record.toMap());
-  }
-
-  Future<List<EventRecord>> all() async {
+  Future<List<EventRecord>> allEvents() async {
     final rows = await (await database).query(
       'events',
       orderBy: 'timestamp_utc DESC',
@@ -238,7 +251,7 @@ class LocalDatabase {
     return rows.map(EventRecord.fromMap).toList();
   }
 
-  Future<List<EventRecord>> byTrip(int tripId) async {
+  Future<List<EventRecord>> eventsByTrip(int tripId) async {
     final rows = await (await database).query(
       'events',
       where: 'trip_id = ?',
@@ -247,6 +260,74 @@ class LocalDatabase {
     );
 
     return rows.map(EventRecord.fromMap).toList();
+  }
+
+  Future<int> createCall({
+    required int tripId,
+    required String technician,
+    required String ticket,
+    required String location,
+    required Position position,
+  }) async {
+    return (await database).insert('service_calls', {
+      'trip_id': tripId,
+      'technician': technician,
+      'ticket': ticket,
+      'location': location,
+      'started_at_utc': DateTime.now().toUtc().toIso8601String(),
+      'start_latitude': position.latitude,
+      'start_longitude': position.longitude,
+      'start_accuracy_m': position.accuracy,
+    });
+  }
+
+  Future<Map<String, Object?>?> openCall(int tripId) async {
+    final rows = await (await database).query(
+      'service_calls',
+      where: 'trip_id = ? AND finished_at_utc IS NULL',
+      whereArgs: [tripId],
+      orderBy: 'id DESC',
+      limit: 1,
+    );
+
+    if (rows.isEmpty) return null;
+    return rows.first;
+  }
+
+  Future<void> finishCall({
+    required int callId,
+    required String observation,
+    required Position position,
+  }) async {
+    await (await database).update(
+      'service_calls',
+      {
+        'finished_at_utc':
+            DateTime.now().toUtc().toIso8601String(),
+        'observation': observation,
+        'end_latitude': position.latitude,
+        'end_longitude': position.longitude,
+        'end_accuracy_m': position.accuracy,
+      },
+      where: 'id = ?',
+      whereArgs: [callId],
+    );
+  }
+
+  Future<List<Map<String, Object?>>> callsByTrip(int tripId) async {
+    return (await database).query(
+      'service_calls',
+      where: 'trip_id = ?',
+      whereArgs: [tripId],
+      orderBy: 'started_at_utc ASC',
+    );
+  }
+
+  Future<List<Map<String, Object?>>> allCalls() async {
+    return (await database).query(
+      'service_calls',
+      orderBy: 'started_at_utc ASC',
+    );
   }
 }
 
@@ -259,7 +340,8 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   final technician = TextEditingController();
-  final store = TextEditingController();
+  final ticket = TextEditingController();
+  final location = TextEditingController();
 
   bool busy = false;
 
@@ -289,21 +371,22 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     technician.dispose();
-    store.dispose();
+    ticket.dispose();
+    location.dispose();
     super.dispose();
   }
 
   Future<void> refresh() async {
     final db = LocalDatabase.instance;
 
-    final data = await db.all();
+    final data = await db.allEvents();
     final active = await db.getTripByStatus('active');
     final pending = await db.getTripByStatus('pending_confirmation');
 
     List<EventRecord> currentEvents = [];
 
     if (active != null) {
-      currentEvents = await db.byTrip(active.id);
+      currentEvents = await db.eventsByTrip(active.id);
     }
 
     if (!mounted) return;
@@ -314,9 +397,9 @@ class _HomePageState extends State<HomePage> {
       pendingTrip = pending;
       activeEvents = currentEvents;
 
-      if (pendingTrip != null) {
+      if (pending != null) {
         status = 'Chegada matriz registrada. Viagem aguardando finalização.';
-      } else if (activeTrip != null) {
+      } else if (active != null) {
         status = 'Viagem em andamento';
       } else {
         status = 'Aguardando saída da matriz';
@@ -330,14 +413,19 @@ class _HomePageState extends State<HomePage> {
     switch (activeEvents.last.event) {
       case 'Saída matriz':
         return 'Chegada à loja';
+
       case 'Chegada à loja':
         return 'Início atendimento';
+
       case 'Início atendimento':
         return 'Final atendimento';
+
       case 'Final atendimento':
         return 'Início atendimento ou Saída da loja';
+
       case 'Saída da loja':
-        return 'Chegada matriz';
+        return 'Chegada à loja ou Chegada matriz';
+
       default:
         return 'Saída matriz';
     }
@@ -353,6 +441,11 @@ class _HomePageState extends State<HomePage> {
     if (next == 'Início atendimento ou Saída da loja') {
       return event == 'Início atendimento' ||
           event == 'Saída da loja';
+    }
+
+    if (next == 'Chegada à loja ou Chegada matriz') {
+      return event == 'Chegada à loja' ||
+          event == 'Chegada matriz';
     }
 
     return event == next;
@@ -382,6 +475,42 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Future<String?> askObservation() async {
+    final controller = TextEditingController();
+
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Observação do atendimento'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLines: 5,
+          decoration: const InputDecoration(
+            hintText: 'Descreva o que foi realizado...',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(
+              context,
+              controller.text.trim(),
+            ),
+            child: const Text('Salvar observação'),
+          ),
+        ],
+      ),
+    );
+
+    controller.dispose();
+    return result;
+  }
+
   Future<void> register(String event) async {
     if (busy) return;
 
@@ -391,7 +520,7 @@ class _HomePageState extends State<HomePage> {
     }
 
     if (technician.text.trim().isEmpty) {
-      message('Informe o nome ou identificação do técnico.');
+      message('Informe o nome do técnico.');
       return;
     }
 
@@ -400,9 +529,37 @@ class _HomePageState extends State<HomePage> {
       return;
     }
 
-    if (event == 'Chegada à loja' && store.text.trim().isEmpty) {
-      message('Informe a loja antes de registrar a chegada.');
-      return;
+    if (event == 'Início atendimento') {
+      if (ticket.text.trim().isEmpty) {
+        message('Informe o número do ticket.');
+        return;
+      }
+
+      if (location.text.trim().isEmpty) {
+        message('Informe o local de atendimento.');
+        return;
+      }
+    }
+
+    String observation = '';
+
+    if (event == 'Final atendimento') {
+      if (activeTrip == null) {
+        message('Não existe uma viagem ativa.');
+        return;
+      }
+
+      final call = await LocalDatabase.instance.openCall(activeTrip!.id);
+
+      if (call == null) {
+        message('Não existe um chamado em atendimento.');
+        return;
+      }
+
+      final answer = await askObservation();
+
+      if (answer == null) return;
+      observation = answer;
     }
 
     setState(() => busy = true);
@@ -423,20 +580,42 @@ class _HomePageState extends State<HomePage> {
         throw Exception('Não foi possível identificar a viagem.');
       }
 
-      if (event == 'Chegada à loja') {
-        await db.updateTripStore(trip.id, store.text.trim());
+      String eventLocation = location.text.trim();
+
+      if (event == 'Início atendimento') {
+        await db.createCall(
+          tripId: trip.id,
+          technician: trip.technician,
+          ticket: ticket.text.trim(),
+          location: location.text.trim(),
+          position: position,
+        );
       }
 
-      final currentStore = event == 'Chegada à loja'
-          ? store.text.trim()
-          : trip.store;
+      if (event == 'Final atendimento') {
+        final call = await db.openCall(trip.id);
 
-      await db.insert(
+        if (call == null) {
+          throw Exception('Chamado não encontrado.');
+        }
+
+        eventLocation = call['location'] as String;
+
+        await db.finishCall(
+          callId: call['id'] as int,
+          observation: observation,
+          position: position,
+        );
+
+        ticket.clear();
+      }
+
+      await db.insertEvent(
         EventRecord(
           tripId: trip.id,
           technician: trip.technician,
           event: event,
-          store: currentStore,
+          store: eventLocation,
           timestamp: DateTime.now(),
           latitude: position.latitude,
           longitude: position.longitude,
@@ -501,46 +680,91 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  String formatTime(Object? value) {
+    if (value == null) return '';
+
+    final date = DateTime.parse(value as String).toLocal();
+    return DateFormat('dd/MM/yyyy HH:mm:ss').format(date);
+  }
+
+  String eventTime(
+    List<EventRecord> events,
+    String name, {
+    bool last = false,
+  }) {
+    final matches = events.where((e) => e.event == name).toList();
+
+    if (matches.isEmpty) return '';
+
+    final item = last ? matches.last : matches.first;
+
+    return DateFormat('dd/MM/yyyy HH:mm:ss').format(item.timestamp);
+  }
+
+  Future<List<List<dynamic>>> createReportRows(
+    List<TripRecord> trips,
+  ) async {
+    final db = LocalDatabase.instance;
+
+    final rows = <List<dynamic>>[
+      [
+        'Viagem',
+        'Tecnico',
+        'Ticket',
+        'Local de atendimento',
+        'Saida da matriz',
+        'Chegada a loja',
+        'Inicio atendimento',
+        'Final atendimento',
+        'Observacao',
+        'Saida da loja',
+        'Chegada matriz',
+        'Latitude inicio',
+        'Longitude inicio',
+        'Precisao inicio (m)',
+        'Latitude final',
+        'Longitude final',
+        'Precisao final (m)',
+      ],
+    ];
+
+    for (final trip in trips) {
+      final calls = await db.callsByTrip(trip.id);
+      final events = await db.eventsByTrip(trip.id);
+
+      for (final call in calls) {
+        rows.add([
+          trip.id,
+          call['technician'],
+          call['ticket'],
+          call['location'],
+          eventTime(events, 'Saída matriz'),
+          eventTime(events, 'Chegada à loja'),
+          formatTime(call['started_at_utc']),
+          formatTime(call['finished_at_utc']),
+          call['observation'],
+          eventTime(events, 'Saída da loja', last: true),
+          eventTime(events, 'Chegada matriz', last: true),
+          call['start_latitude'] ?? '',
+          call['start_longitude'] ?? '',
+          call['start_accuracy_m'] ?? '',
+          call['end_latitude'] ?? '',
+          call['end_longitude'] ?? '',
+          call['end_accuracy_m'] ?? '',
+        ]);
+      }
+    }
+
+    return rows;
+  }
+
   Future<void> finalizeTrip(TripRecord trip) async {
     if (busy) return;
 
     setState(() => busy = true);
 
     try {
-      final data = await LocalDatabase.instance.byTrip(trip.id);
-
-      if (data.isEmpty) {
-        throw Exception('Esta viagem não possui registros.');
-      }
-
-      final rows = <List<dynamic>>[
-        [
-          'id_local',
-          'viagem',
-          'tecnico',
-          'data',
-          'horario',
-          'evento',
-          'loja',
-          'latitude',
-          'longitude',
-          'precisao_m',
-          'data_hora_utc',
-        ],
-        ...data.map((r) => [
-              r.id ?? '',
-              trip.id,
-              r.technician,
-              DateFormat('dd/MM/yyyy').format(r.timestamp),
-              DateFormat('HH:mm:ss').format(r.timestamp),
-              r.event,
-              r.store,
-              r.latitude,
-              r.longitude,
-              r.accuracy.toStringAsFixed(1),
-              r.timestamp.toUtc().toIso8601String(),
-            ]),
-      ];
+      final rows = await createReportRows([trip]);
 
       final csv = const ListToCsvConverter(
         fieldDelimiter: ';',
@@ -558,26 +782,28 @@ class _HomePageState extends State<HomePage> {
 
       await file.writeAsString('\uFEFF$csv', flush: true);
 
-      await Share.shareXFiles(
-        [XFile(file.path, mimeType: 'text/csv')],
-        subject: 'Relatório TI Controle - Viagem ${trip.id}',
-        text: 'Relatório da viagem do técnico ${trip.technician}.',
-      );
-
       await LocalDatabase.instance.updateTripStatus(
         trip.id,
         'finalized',
         reportPath: file.path,
       );
 
-      store.clear();
-
       await refresh();
+
+      technician.clear();
+      ticket.clear();
+      location.clear();
+
+      await Share.shareXFiles(
+        [XFile(file.path, mimeType: 'text/csv')],
+        subject: 'Relatório TI Controle - Viagem ${trip.id}',
+        text: 'Relatório dos chamados da viagem ${trip.id}.',
+      );
 
       message('Viagem finalizada. Relatório gerado.');
     } catch (e) {
       message(
-        'Não foi possível concluir a finalização: '
+        'Erro ao gerar relatório: '
         '${e.toString().replaceFirst('Exception: ', '')}',
       );
     } finally {
@@ -588,41 +814,29 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> exportCsv() async {
-    final data = await LocalDatabase.instance.all();
+    final db = LocalDatabase.instance;
+    final trips = <TripRecord>[];
 
-    if (data.isEmpty) {
-      message('Ainda não existem registros para exportar.');
+    final allTrips = await (await db.database).query(
+      'trips',
+      orderBy: 'id ASC',
+    );
+
+    for (final item in allTrips) {
+      trips.add(TripRecord.fromMap(item));
+    }
+
+    if (trips.isEmpty) {
+      message('Ainda não existem viagens para exportar.');
       return;
     }
 
-    final rows = <List<dynamic>>[
-      [
-        'id_local',
-        'viagem',
-        'tecnico',
-        'data',
-        'horario',
-        'evento',
-        'loja',
-        'latitude',
-        'longitude',
-        'precisao_m',
-        'data_hora_utc',
-      ],
-      ...data.reversed.map((r) => [
-            r.id ?? '',
-            r.tripId,
-            r.technician,
-            DateFormat('dd/MM/yyyy').format(r.timestamp),
-            DateFormat('HH:mm:ss').format(r.timestamp),
-            r.event,
-            r.store,
-            r.latitude,
-            r.longitude,
-            r.accuracy.toStringAsFixed(1),
-            r.timestamp.toUtc().toIso8601String(),
-          ]),
-    ];
+    final rows = await createReportRows(trips);
+
+    if (rows.length == 1) {
+      message('Ainda não existem chamados registrados.');
+      return;
+    }
 
     final csv = const ListToCsvConverter(
       fieldDelimiter: ';',
@@ -642,8 +856,8 @@ class _HomePageState extends State<HomePage> {
 
     await Share.shareXFiles(
       [XFile(file.path, mimeType: 'text/csv')],
-      subject: 'Histórico TI Controle',
-      text: 'Histórico completo de viagens e atendimentos de TI.',
+      subject: 'Histórico de chamados TI Controle',
+      text: 'Histórico de chamados e viagens.',
     );
   }
 
@@ -666,7 +880,7 @@ class _HomePageState extends State<HomePage> {
           IconButton(
             onPressed: busy ? null : exportCsv,
             icon: const Icon(Icons.file_download_outlined),
-            tooltip: 'Exportar histórico completo',
+            tooltip: 'Exportar histórico CSV',
           ),
         ],
       ),
@@ -678,17 +892,29 @@ class _HomePageState extends State<HomePage> {
               controller: technician,
               enabled: activeTrip == null && pendingTrip == null,
               decoration: const InputDecoration(
-                labelText: 'Nome ou identificação do técnico',
+                labelText: 'Nome do técnico',
                 border: OutlineInputBorder(),
                 prefixIcon: Icon(Icons.person_outline),
               ),
             ),
             const SizedBox(height: 12),
             TextField(
-              controller: store,
+              controller: ticket,
               enabled: activeTrip != null && pendingTrip == null,
               decoration: const InputDecoration(
-                labelText: 'Loja / unidade',
+                labelText: 'Número do ticket / chamado',
+                hintText: 'Ex.: INC123456',
+                border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.confirmation_number_outlined),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: location,
+              enabled: activeTrip != null && pendingTrip == null,
+              decoration: const InputDecoration(
+                labelText: 'Local de atendimento',
+                hintText: 'Ex.: Loja 12',
                 border: OutlineInputBorder(),
                 prefixIcon: Icon(Icons.store_outlined),
               ),
@@ -713,9 +939,7 @@ class _HomePageState extends State<HomePage> {
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const SizedBox(height: 6),
-                    Text(
-                      'Próximo registro: ${expected()}',
-                    ),
+                    Text('Próximo registro: ${expected()}'),
                     if (activeTrip != null)
                       Text('Viagem nº ${activeTrip!.id}'),
                     if (pendingTrip != null) ...[
@@ -805,7 +1029,7 @@ class _HomePageState extends State<HomePage> {
                         title: Text(r.event),
                         subtitle: Text(
                           'Viagem ${r.tripId} • ${r.technician}\n'
-                          '${r.store.isEmpty ? "Matriz / deslocamento" : r.store}\n'
+                          '${r.store.isEmpty ? "Deslocamento" : r.store}\n'
                           '${r.latitude.toStringAsFixed(5)}, '
                           '${r.longitude.toStringAsFixed(5)} '
                           '• ±${r.accuracy.toStringAsFixed(0)} m',
@@ -824,10 +1048,9 @@ class _HomePageState extends State<HomePage> {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Os registros ficam armazenados neste aparelho. '
-              'Cada viagem possui seu próprio relatório CSV. '
-              'A sincronização central entre técnicos será adicionada '
-              'após a definição da infraestrutura autorizada pela empresa.',
+              'Cada chamado gera uma linha no relatório CSV, '
+              'com ticket, local, horários, observação e coordenadas. '
+              'Os dados ficam armazenados neste aparelho.',
               style: TextStyle(
                 fontSize: 12,
                 color: Colors.black54,
@@ -839,4 +1062,3 @@ class _HomePageState extends State<HomePage> {
     );
   }
 }
- 
