@@ -39,6 +39,7 @@ class TripRecord {
   final int id;
   final String technician;
   final String ticket;
+  // Mantido como "matrix" internamente para preservar o banco existente.
   final String matrix;
   final String location;
   final String status;
@@ -68,6 +69,7 @@ class EventRecord {
   final int? id;
   final int tripId;
   final String technician;
+  // Os nomes internos dos eventos também são preservados.
   final String event;
   final String store;
   final DateTime timestamp;
@@ -131,7 +133,7 @@ class LocalDatabase {
 
     _db = await openDatabase(
       dbPath,
-      version: 5,
+      version: 6,
       onCreate: (db, version) async {
         await createTables(db);
       },
@@ -182,6 +184,23 @@ class LocalDatabase {
           await db.execute(
             "ALTER TABLE trips ADD COLUMN matrix TEXT NOT NULL DEFAULT ''",
           );
+        }
+
+        if (oldVersion < 6) {
+          final columns = await db.rawQuery(
+            'PRAGMA table_info(service_calls)',
+          );
+
+          final hasResult = columns.any(
+            (column) => column['name'] == 'result',
+          );
+
+          if (!hasResult) {
+            await db.execute(
+              "ALTER TABLE service_calls "
+              "ADD COLUMN result TEXT NOT NULL DEFAULT ''",
+            );
+          }
         }
       },
     );
@@ -234,6 +253,7 @@ class LocalDatabase {
         started_at_utc TEXT NOT NULL,
         finished_at_utc TEXT,
         observation TEXT NOT NULL DEFAULT '',
+        result TEXT NOT NULL DEFAULT '',
         start_latitude REAL,
         start_longitude REAL,
         start_accuracy_m REAL,
@@ -367,6 +387,7 @@ class LocalDatabase {
   Future<void> finishCall({
     required int callId,
     required String observation,
+    required String result,
     required Position position,
   }) async {
     await (await database).update(
@@ -375,6 +396,7 @@ class LocalDatabase {
         'finished_at_utc':
             DateTime.now().toUtc().toIso8601String(),
         'observation': observation,
+        'result': result,
         'end_latitude': position.latitude,
         'end_longitude': position.longitude,
         'end_accuracy_m': position.accuracy,
@@ -404,6 +426,7 @@ class ObservationDialog extends StatefulWidget {
 
 class _ObservationDialogState extends State<ObservationDialog> {
   final controller = TextEditingController();
+  String? selectedResult;
 
   @override
   void dispose() {
@@ -414,14 +437,53 @@ class _ObservationDialogState extends State<ObservationDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Observação do atendimento'),
-      content: TextField(
-        controller: controller,
-        autofocus: true,
-        maxLines: 5,
-        decoration: const InputDecoration(
-          hintText: 'Descreva tudo que foi realizado...',
-          border: OutlineInputBorder(),
+      title: const Text('Finalizar atendimento'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Qual foi o resultado do atendimento?',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              value: selectedResult,
+              decoration: const InputDecoration(
+                labelText: 'Resultado',
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: 'Solucionado',
+                  child: Text('Solucionado'),
+                ),
+                DropdownMenuItem(
+                  value: 'Pendente',
+                  child: Text('Pendente'),
+                ),
+              ],
+              onChanged: (value) {
+                setState(() => selectedResult = value);
+              },
+            ),
+            const SizedBox(height: 14),
+            const Text(
+              'Observação do atendimento',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              maxLines: 5,
+              decoration: const InputDecoration(
+                hintText: 'Descreva o que foi realizado...',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
         ),
       ),
       actions: [
@@ -430,11 +492,16 @@ class _ObservationDialogState extends State<ObservationDialog> {
           child: const Text('Cancelar'),
         ),
         FilledButton(
-          onPressed: () => Navigator.pop(
-            context,
-            controller.text.trim(),
-          ),
-          child: const Text('Salvar observação'),
+          onPressed: selectedResult == null
+              ? null
+              : () => Navigator.pop(
+                    context,
+                    <String, String>{
+                      'result': selectedResult!,
+                      'observation': controller.text.trim(),
+                    },
+                  ),
+          child: const Text('Salvar atendimento'),
         ),
       ],
     );
@@ -451,7 +518,10 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   final technician = TextEditingController();
   final ticket = TextEditingController();
+
+  // O nome interno continua "matrix" para manter compatibilidade.
   final matrix = TextEditingController();
+
   final location = TextEditingController();
 
   bool busy = false;
@@ -464,13 +534,22 @@ class _HomePageState extends State<HomePage> {
   TripRecord? activeTrip;
   TripRecord? pendingTrip;
 
+  // Chave interna, texto exibido e ícone.
   final eventItems = const [
-    ('Saída matriz', Icons.business),
-    ('Chegada à loja', Icons.store),
-    ('Início atendimento', Icons.play_circle_outline),
-    ('Final atendimento', Icons.check_circle_outline),
-    ('Saída da loja', Icons.logout),
-    ('Chegada matriz', Icons.location_on),
+    ('Saída matriz', 'Saída da Base', Icons.business),
+    ('Chegada à loja', 'Chegada à loja', Icons.store),
+    (
+      'Início atendimento',
+      'Início atendimento',
+      Icons.play_circle_outline,
+    ),
+    (
+      'Final atendimento',
+      'Final atendimento',
+      Icons.check_circle_outline,
+    ),
+    ('Saída da loja', 'Saída da loja', Icons.logout),
+    ('Chegada matriz', 'Chegada à Base', Icons.location_on),
   ];
 
   @override
@@ -486,6 +565,17 @@ class _HomePageState extends State<HomePage> {
     matrix.dispose();
     location.dispose();
     super.dispose();
+  }
+
+  String displayEvent(String event) {
+    switch (event) {
+      case 'Saída matriz':
+        return 'Saída da Base';
+      case 'Chegada matriz':
+        return 'Chegada à Base';
+      default:
+        return event;
+    }
   }
 
   void setControllerValue(
@@ -529,7 +619,7 @@ class _HomePageState extends State<HomePage> {
 
       if (pending != null) {
         status =
-            'Chegada matriz registrada. Viagem aguardando finalização.';
+            'Chegada à Base registrada. Viagem aguardando finalização.';
       } else if (active != null) {
         status = 'Viagem em andamento';
       } else {
@@ -540,7 +630,7 @@ class _HomePageState extends State<HomePage> {
 
   String expected() {
     if (activeTrip == null) {
-      return 'Preencher cadastro e sair da matriz';
+      return 'Preencher cadastro e sair da Base';
     }
 
     if (activeEvents.isEmpty) return 'Saída matriz';
@@ -593,8 +683,8 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Future<String?> askObservation() {
-    return showDialog<String>(
+  Future<Map<String, String>?> askObservation() {
+    return showDialog<Map<String, String>>(
       context: context,
       builder: (_) => const ObservationDialog(),
     );
@@ -609,7 +699,10 @@ class _HomePageState extends State<HomePage> {
     }
 
     if (!allowed(event)) {
-      message('Sequência incorreta. Próximo registro: ${expected()}.');
+      message(
+        'Sequência incorreta. Próximo registro: '
+        '${displayEvent(expected())}.',
+      );
       return;
     }
 
@@ -625,7 +718,7 @@ class _HomePageState extends State<HomePage> {
       }
 
       if (matrix.text.trim().isEmpty) {
-        message('Informe o nome da matriz de origem.');
+        message('Informe o nome da Base de origem.');
         return;
       }
 
@@ -636,6 +729,7 @@ class _HomePageState extends State<HomePage> {
     }
 
     String observation = '';
+    String result = '';
 
     if (event == 'Final atendimento') {
       if (activeTrip == null) {
@@ -655,7 +749,8 @@ class _HomePageState extends State<HomePage> {
 
       if (!mounted || answer == null) return;
 
-      observation = answer;
+      result = answer['result'] ?? '';
+      observation = answer['observation'] ?? '';
     }
 
     setState(() => busy = true);
@@ -703,6 +798,7 @@ class _HomePageState extends State<HomePage> {
         await db.finishCall(
           callId: (call['id'] as num).toInt(),
           observation: observation,
+          result: result,
           position: position,
         );
       }
@@ -731,7 +827,7 @@ class _HomePageState extends State<HomePage> {
       await refresh();
 
       if (mounted) {
-        message('$event registrado com sucesso.');
+        message('${displayEvent(event)} registrado com sucesso.');
       }
     } catch (e) {
       message(e.toString().replaceFirst('Exception: ', ''));
@@ -757,7 +853,7 @@ class _HomePageState extends State<HomePage> {
       builder: (context) => AlertDialog(
         title: const Text('Finalizar viagem?'),
         content: const Text(
-          'A chegada à matriz foi registrada.\n\n'
+          'A chegada à Base foi registrada.\n\n'
           'Deseja finalizar esta viagem e gerar o relatório CSV?',
         ),
         actions: [
@@ -786,7 +882,6 @@ class _HomePageState extends State<HomePage> {
     return DateFormat('dd/MM/yyyy HH:mm:ss').format(date);
   }
 
-  // Monta o CSV com os dados das viagens e chamados.
   // Cada viagem terá uma linha para cada chamado registrado.
   // Viagens sem chamado também serão exportadas.
   Future<List<List<dynamic>>> createReportRows(
@@ -799,14 +894,14 @@ class _HomePageState extends State<HomePage> {
         'ID Viagem',
         'Tecnico',
         'Ticket',
-        'Matriz de origem',
+        'Base de origem',
         'Loja de destino',
         'Status',
 
-        'Saida Matriz - Data/Hora',
-        'Saida Matriz - Latitude',
-        'Saida Matriz - Longitude',
-        'Saida Matriz - Precisao',
+        'Saida Base - Data/Hora',
+        'Saida Base - Latitude',
+        'Saida Base - Longitude',
+        'Saida Base - Precisao',
 
         'Chegada Loja - Data/Hora',
         'Chegada Loja - Latitude',
@@ -823,6 +918,7 @@ class _HomePageState extends State<HomePage> {
         'Final Atendimento - Longitude',
         'Final Atendimento - Precisao',
 
+        'Resultado do atendimento',
         'Observacao',
 
         'Saida Loja - Data/Hora',
@@ -830,10 +926,10 @@ class _HomePageState extends State<HomePage> {
         'Saida Loja - Longitude',
         'Saida Loja - Precisao',
 
-        'Chegada Matriz - Data/Hora',
-        'Chegada Matriz - Latitude',
-        'Chegada Matriz - Longitude',
-        'Chegada Matriz - Precisao',
+        'Chegada Base - Data/Hora',
+        'Chegada Base - Latitude',
+        'Chegada Base - Longitude',
+        'Chegada Base - Precisao',
       ],
     ];
 
@@ -884,7 +980,7 @@ class _HomePageState extends State<HomePage> {
         final serviceStart = eventData('Início atendimento');
         final serviceEnd = eventData('Final atendimento');
         final storeExit = eventData('Saída da loja');
-        final matrixArrival = eventData('Chegada matriz');
+        final baseArrival = eventData('Chegada matriz');
 
         if (serviceStart[0] == '' &&
             call['started_at_utc'] != null) {
@@ -915,10 +1011,11 @@ class _HomePageState extends State<HomePage> {
           ...serviceStart,
           ...serviceEnd,
 
+          call['result'] ?? '',
           call['observation'] ?? '',
 
           ...storeExit,
-          ...matrixArrival,
+          ...baseArrival,
         ]);
       }
     }
@@ -926,8 +1023,6 @@ class _HomePageState extends State<HomePage> {
     return rows;
   }
 
-  // Cria o arquivo CSV em UTF-8 com BOM para abrir corretamente
-  // no Excel e em outros programas de planilha.
   Future<File> createCsvFile({
     required List<List<dynamic>> rows,
     required String fileName,
@@ -1008,7 +1103,6 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  // Exporta todas as viagens cadastradas no banco de dados.
   Future<void> exportCsv() async {
     if (busy) return;
 
@@ -1145,8 +1239,8 @@ class _HomePageState extends State<HomePage> {
               controller: matrix,
               enabled: !locked && !busy,
               decoration: const InputDecoration(
-                labelText: 'Matriz de origem',
-                hintText: 'Ex.: Matriz Campinas',
+                labelText: 'Base de origem',
+                hintText: 'Ex.: Base Campinas',
                 border: OutlineInputBorder(),
                 prefixIcon: Icon(Icons.business_outlined),
               ),
@@ -1206,7 +1300,9 @@ class _HomePageState extends State<HomePage> {
 
                     const SizedBox(height: 6),
 
-                    Text('Próximo registro: ${expected()}'),
+                    Text(
+                      'Próximo registro: ${displayEvent(expected())}',
+                    ),
 
                     if (activeTrip != null)
                       Text('Viagem nº ${activeTrip!.id}'),
@@ -1260,9 +1356,9 @@ class _HomePageState extends State<HomePage> {
                     onPressed: busy || pendingTrip != null
                         ? null
                         : () => register(item.$1),
-                    icon: Icon(item.$2),
+                    icon: Icon(item.$3),
                     label: Text(
-                      item.$1,
+                      item.$2,
                       textAlign: TextAlign.center,
                     ),
                   ),
@@ -1305,7 +1401,7 @@ class _HomePageState extends State<HomePage> {
                     (r) => Card(
                       child: ListTile(
                         leading: const Icon(Icons.place_outlined),
-                        title: Text(r.event),
+                        title: Text(displayEvent(r.event)),
                         subtitle: Text(
                           'Viagem ${r.tripId} • ${r.technician}\n'
                           '${r.store.isEmpty ? "Deslocamento" : r.store}\n'
@@ -1332,8 +1428,8 @@ class _HomePageState extends State<HomePage> {
 
             const Text(
               'Cada viagem gera dados no relatório CSV, '
-              'com técnico, chamado, matriz de origem, loja de destino, '
-              'horários, observação e coordenadas GPS. '
+              'com técnico, chamado, Base de origem, loja de destino, '
+              'horários, resultado do atendimento, observação e coordenadas GPS. '
               'Os dados ficam armazenados neste aparelho.',
               style: TextStyle(
                 fontSize: 12,
