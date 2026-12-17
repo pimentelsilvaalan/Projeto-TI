@@ -39,6 +39,7 @@ class TripRecord {
   final int id;
   final String technician;
   final String ticket;
+  final String matrix;
   final String location;
   final String status;
 
@@ -46,6 +47,7 @@ class TripRecord {
     required this.id,
     required this.technician,
     required this.ticket,
+    required this.matrix,
     required this.location,
     required this.status,
   });
@@ -55,6 +57,7 @@ class TripRecord {
       id: (m['id'] as num).toInt(),
       technician: (m['technician'] ?? '').toString(),
       ticket: (m['ticket'] ?? '').toString(),
+      matrix: (m['matrix'] ?? '').toString(),
       location: (m['location'] ?? '').toString(),
       status: (m['status'] ?? '').toString(),
     );
@@ -128,7 +131,7 @@ class LocalDatabase {
 
     _db = await openDatabase(
       dbPath,
-      version: 4,
+      version: 5,
       onCreate: (db, version) async {
         await createTables(db);
       },
@@ -174,6 +177,12 @@ class LocalDatabase {
             )
           ''');
         }
+
+        if (oldVersion < 5) {
+          await db.execute(
+            "ALTER TABLE trips ADD COLUMN matrix TEXT NOT NULL DEFAULT ''",
+          );
+        }
       },
     );
 
@@ -186,6 +195,7 @@ class LocalDatabase {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         technician TEXT NOT NULL,
         ticket TEXT NOT NULL DEFAULT '',
+        matrix TEXT NOT NULL DEFAULT '',
         location TEXT NOT NULL DEFAULT '',
         store TEXT NOT NULL DEFAULT '',
         status TEXT NOT NULL,
@@ -238,11 +248,13 @@ class LocalDatabase {
   Future<TripRecord> createTrip({
     required String technician,
     required String ticket,
+    required String matrix,
     required String location,
   }) async {
     final id = await (await database).insert('trips', {
       'technician': technician,
       'ticket': ticket,
+      'matrix': matrix,
       'location': location,
       'store': location,
       'status': 'active',
@@ -253,6 +265,7 @@ class LocalDatabase {
       id: id,
       technician: technician,
       ticket: ticket,
+      matrix: matrix,
       location: location,
       status: 'active',
     );
@@ -438,6 +451,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   final technician = TextEditingController();
   final ticket = TextEditingController();
+  final matrix = TextEditingController();
   final location = TextEditingController();
 
   bool busy = false;
@@ -469,6 +483,7 @@ class _HomePageState extends State<HomePage> {
   void dispose() {
     technician.dispose();
     ticket.dispose();
+    matrix.dispose();
     location.dispose();
     super.dispose();
   }
@@ -502,6 +517,7 @@ class _HomePageState extends State<HomePage> {
     if (currentTrip != null) {
       setControllerValue(technician, currentTrip.technician);
       setControllerValue(ticket, currentTrip.ticket);
+      setControllerValue(matrix, currentTrip.matrix);
       setControllerValue(location, currentTrip.location);
     }
 
@@ -604,12 +620,17 @@ class _HomePageState extends State<HomePage> {
       }
 
       if (ticket.text.trim().isEmpty) {
-        message('Informe o número do ticket.');
+        message('Informe o número do chamado.');
+        return;
+      }
+
+      if (matrix.text.trim().isEmpty) {
+        message('Informe o nome da matriz de origem.');
         return;
       }
 
       if (location.text.trim().isEmpty) {
-        message('Informe o local de atendimento.');
+        message('Informe a loja de destino.');
         return;
       }
     }
@@ -649,6 +670,7 @@ class _HomePageState extends State<HomePage> {
         activeTrip = await db.createTrip(
           technician: technician.text.trim(),
           ticket: ticket.text.trim(),
+          matrix: matrix.text.trim(),
           location: location.text.trim(),
         );
       }
@@ -764,7 +786,7 @@ class _HomePageState extends State<HomePage> {
     return DateFormat('dd/MM/yyyy HH:mm:ss').format(date);
   }
 
-  // Monta o conteúdo do CSV com os dados reais do banco.
+  // Monta o CSV com os dados das viagens e chamados.
   // Cada viagem terá uma linha para cada chamado registrado.
   // Viagens sem chamado também serão exportadas.
   Future<List<List<dynamic>>> createReportRows(
@@ -777,7 +799,8 @@ class _HomePageState extends State<HomePage> {
         'ID Viagem',
         'Tecnico',
         'Ticket',
-        'Local Atendimento',
+        'Matriz de origem',
+        'Loja de destino',
         'Status',
 
         'Saida Matriz - Data/Hora',
@@ -863,8 +886,6 @@ class _HomePageState extends State<HomePage> {
         final storeExit = eventData('Saída da loja');
         final matrixArrival = eventData('Chegada matriz');
 
-        // Recupera horário e GPS do chamado caso não existam
-        // eventos correspondentes no histórico antigo.
         if (serviceStart[0] == '' &&
             call['started_at_utc'] != null) {
           serviceStart[0] = formatTime(call['started_at_utc']);
@@ -885,6 +906,7 @@ class _HomePageState extends State<HomePage> {
           trip.id,
           trip.technician,
           trip.ticket,
+          trip.matrix,
           trip.location,
           trip.status,
 
@@ -957,6 +979,7 @@ class _HomePageState extends State<HomePage> {
 
       technician.clear();
       ticket.clear();
+      matrix.clear();
       location.clear();
 
       if (mounted) {
@@ -1108,7 +1131,7 @@ class _HomePageState extends State<HomePage> {
               controller: ticket,
               enabled: !locked && !busy,
               decoration: const InputDecoration(
-                labelText: 'Número do ticket / chamado',
+                labelText: 'Número do chamado',
                 hintText: 'Ex.: INC123456',
                 border: OutlineInputBorder(),
                 prefixIcon:
@@ -1119,10 +1142,23 @@ class _HomePageState extends State<HomePage> {
             const SizedBox(height: 12),
 
             TextField(
+              controller: matrix,
+              enabled: !locked && !busy,
+              decoration: const InputDecoration(
+                labelText: 'Matriz de origem',
+                hintText: 'Ex.: Matriz Campinas',
+                border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.business_outlined),
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            TextField(
               controller: location,
               enabled: !locked && !busy,
               decoration: const InputDecoration(
-                labelText: 'Local de atendimento',
+                labelText: 'Loja de destino',
                 hintText: 'Ex.: Loja 12',
                 border: OutlineInputBorder(),
                 prefixIcon: Icon(Icons.store_outlined),
@@ -1296,9 +1332,9 @@ class _HomePageState extends State<HomePage> {
 
             const Text(
               'Cada viagem gera dados no relatório CSV, '
-              'com técnico, ticket, local, horários, observação '
-              'e coordenadas GPS. Os dados ficam armazenados '
-              'neste aparelho.',
+              'com técnico, chamado, matriz de origem, loja de destino, '
+              'horários, observação e coordenadas GPS. '
+              'Os dados ficam armazenados neste aparelho.',
               style: TextStyle(
                 fontSize: 12,
                 color: Colors.black54,
