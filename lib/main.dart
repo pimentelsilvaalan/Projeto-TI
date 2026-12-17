@@ -36,11 +36,15 @@ class TiControleApp extends StatelessWidget {
 class TripRecord {
   final int id;
   final String technician;
+  final String ticket;
+  final String location;
   final String status;
 
   const TripRecord({
     required this.id,
     required this.technician,
+    required this.ticket,
+    required this.location,
     required this.status,
   });
 
@@ -48,6 +52,8 @@ class TripRecord {
     return TripRecord(
       id: m['id'] as int,
       technician: m['technician'] as String,
+      ticket: (m['ticket'] as String?) ?? '',
+      location: (m['location'] as String?) ?? '',
       status: m['status'] as String,
     );
   }
@@ -94,8 +100,9 @@ class EventRecord {
       technician: m['technician'] as String,
       event: m['event'] as String,
       store: m['store'] as String,
-      timestamp:
-          DateTime.parse(m['timestamp_utc'] as String).toLocal(),
+      timestamp: DateTime.parse(
+        m['timestamp_utc'] as String,
+      ).toLocal(),
       latitude: (m['latitude'] as num).toDouble(),
       longitude: (m['longitude'] as num).toDouble(),
       accuracy: (m['accuracy_m'] as num).toDouble(),
@@ -119,13 +126,52 @@ class LocalDatabase {
 
     _db = await openDatabase(
       dbPath,
-      version: 3,
+      version: 4,
       onCreate: (db, version) async {
         await createTables(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 3) {
           await createCallsTable(db);
+        }
+
+        if (oldVersion < 4) {
+          await db.execute(
+            "ALTER TABLE trips ADD COLUMN ticket TEXT NOT NULL DEFAULT ''",
+          );
+
+          await db.execute(
+            "ALTER TABLE trips ADD COLUMN location TEXT NOT NULL DEFAULT ''",
+          );
+
+          // Recupera ticket e local dos chamados já cadastrados.
+          await db.execute('''
+            UPDATE trips
+            SET ticket = COALESCE(
+              (
+                SELECT ticket
+                FROM service_calls
+                WHERE service_calls.trip_id = trips.id
+                ORDER BY id DESC
+                LIMIT 1
+              ),
+              ''
+            )
+          ''');
+
+          await db.execute('''
+            UPDATE trips
+            SET location = COALESCE(
+              (
+                SELECT location
+                FROM service_calls
+                WHERE service_calls.trip_id = trips.id
+                ORDER BY id DESC
+                LIMIT 1
+              ),
+              ''
+            )
+          ''');
         }
       },
     );
@@ -138,6 +184,8 @@ class LocalDatabase {
       CREATE TABLE trips (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         technician TEXT NOT NULL,
+        ticket TEXT NOT NULL DEFAULT '',
+        location TEXT NOT NULL DEFAULT '',
         store TEXT NOT NULL DEFAULT '',
         status TEXT NOT NULL,
         started_at_utc TEXT NOT NULL,
@@ -186,10 +234,16 @@ class LocalDatabase {
     ''');
   }
 
-  Future<TripRecord> createTrip(String technician) async {
+  Future<TripRecord> createTrip({
+    required String technician,
+    required String ticket,
+    required String location,
+  }) async {
     final id = await (await database).insert('trips', {
       'technician': technician,
-      'store': '',
+      'ticket': ticket,
+      'location': location,
+      'store': location,
       'status': 'active',
       'started_at_utc': DateTime.now().toUtc().toIso8601String(),
     });
@@ -197,6 +251,8 @@ class LocalDatabase {
     return TripRecord(
       id: id,
       technician: technician,
+      ticket: ticket,
+      location: location,
       status: 'active',
     );
   }
@@ -331,6 +387,54 @@ class LocalDatabase {
   }
 }
 
+// Janela de observação separada para cuidar do próprio campo de texto.
+class ObservationDialog extends StatefulWidget {
+  const ObservationDialog({super.key});
+
+  @override
+  State<ObservationDialog> createState() =>
+      _ObservationDialogState();
+}
+
+class _ObservationDialogState extends State<ObservationDialog> {
+  final controller = TextEditingController();
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Observação do atendimento'),
+      content: TextField(
+        controller: controller,
+        autofocus: true,
+        maxLines: 5,
+        decoration: const InputDecoration(
+          hintText: 'Descreva tudo que foi realizado...',
+          border: OutlineInputBorder(),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(
+            context,
+            controller.text.trim(),
+          ),
+          child: const Text('Salvar observação'),
+        ),
+      ],
+    );
+  }
+}
+
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -345,7 +449,7 @@ class _HomePageState extends State<HomePage> {
 
   bool busy = false;
 
-  String status = 'Aguardando saída da matriz';
+  String status = 'Aguardando cadastro inicial';
 
   List<EventRecord> records = [];
   List<EventRecord> activeEvents = [];
@@ -376,6 +480,15 @@ class _HomePageState extends State<HomePage> {
     super.dispose();
   }
 
+  void setControllerValue(
+    TextEditingController controller,
+    String value,
+  ) {
+    if (controller.text != value) {
+      controller.text = value;
+    }
+  }
+
   Future<void> refresh() async {
     final db = LocalDatabase.instance;
 
@@ -391,6 +504,14 @@ class _HomePageState extends State<HomePage> {
 
     if (!mounted) return;
 
+    final currentTrip = active ?? pending;
+
+    if (currentTrip != null) {
+      setControllerValue(technician, currentTrip.technician);
+      setControllerValue(ticket, currentTrip.ticket);
+      setControllerValue(location, currentTrip.location);
+    }
+
     setState(() {
       records = data;
       activeTrip = active;
@@ -402,12 +523,14 @@ class _HomePageState extends State<HomePage> {
       } else if (active != null) {
         status = 'Viagem em andamento';
       } else {
-        status = 'Aguardando saída da matriz';
+        status = 'Aguardando cadastro inicial';
       }
     });
   }
 
   String expected() {
+    if (activeTrip == null) return 'Preencher cadastro e sair da matriz';
+
     if (activeEvents.isEmpty) return 'Saída matriz';
 
     switch (activeEvents.last.event) {
@@ -421,13 +544,13 @@ class _HomePageState extends State<HomePage> {
         return 'Final atendimento';
 
       case 'Final atendimento':
-        return 'Início atendimento ou Saída da loja';
+        return 'Saída da loja';
 
       case 'Saída da loja':
-        return 'Chegada à loja ou Chegada matriz';
+        return 'Chegada matriz';
 
       default:
-        return 'Saída matriz';
+        return 'Viagem em andamento';
     }
   }
 
@@ -436,19 +559,7 @@ class _HomePageState extends State<HomePage> {
       return event == 'Saída matriz' && pendingTrip == null;
     }
 
-    final next = expected();
-
-    if (next == 'Início atendimento ou Saída da loja') {
-      return event == 'Início atendimento' ||
-          event == 'Saída da loja';
-    }
-
-    if (next == 'Chegada à loja ou Chegada matriz') {
-      return event == 'Chegada à loja' ||
-          event == 'Chegada matriz';
-    }
-
-    return event == next;
+    return event == expected();
   }
 
   Future<Position> getPosition() async {
@@ -475,40 +586,11 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Future<String?> askObservation() async {
-    final controller = TextEditingController();
-
-    final result = await showDialog<String>(
+  Future<String?> askObservation() {
+    return showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Observação do atendimento'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLines: 5,
-          decoration: const InputDecoration(
-            hintText: 'Descreva o que foi realizado...',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(
-              context,
-              controller.text.trim(),
-            ),
-            child: const Text('Salvar observação'),
-          ),
-        ],
-      ),
+      builder: (_) => const ObservationDialog(),
     );
-
-    controller.dispose();
-    return result;
   }
 
   Future<void> register(String event) async {
@@ -519,17 +601,17 @@ class _HomePageState extends State<HomePage> {
       return;
     }
 
-    if (technician.text.trim().isEmpty) {
-      message('Informe o nome do técnico.');
-      return;
-    }
-
     if (!allowed(event)) {
       message('Sequência incorreta. Próximo registro: ${expected()}.');
       return;
     }
 
-    if (event == 'Início atendimento') {
+    if (event == 'Saída matriz' && activeTrip == null) {
+      if (technician.text.trim().isEmpty) {
+        message('Informe o nome do técnico.');
+        return;
+      }
+
       if (ticket.text.trim().isEmpty) {
         message('Informe o número do ticket.');
         return;
@@ -558,7 +640,8 @@ class _HomePageState extends State<HomePage> {
 
       final answer = await askObservation();
 
-      if (answer == null) return;
+      if (!mounted || answer == null) return;
+
       observation = answer;
     }
 
@@ -571,7 +654,11 @@ class _HomePageState extends State<HomePage> {
       final db = LocalDatabase.instance;
 
       if (event == 'Saída matriz' && activeTrip == null) {
-        activeTrip = await db.createTrip(technician.text.trim());
+        activeTrip = await db.createTrip(
+          technician: technician.text.trim(),
+          ticket: ticket.text.trim(),
+          location: location.text.trim(),
+        );
       }
 
       final trip = activeTrip;
@@ -580,14 +667,14 @@ class _HomePageState extends State<HomePage> {
         throw Exception('Não foi possível identificar a viagem.');
       }
 
-      String eventLocation = location.text.trim();
+      String eventLocation = trip.location;
 
       if (event == 'Início atendimento') {
         await db.createCall(
           tripId: trip.id,
           technician: trip.technician,
-          ticket: ticket.text.trim(),
-          location: location.text.trim(),
+          ticket: trip.ticket,
+          location: trip.location,
           position: position,
         );
       }
@@ -599,15 +686,11 @@ class _HomePageState extends State<HomePage> {
           throw Exception('Chamado não encontrado.');
         }
 
-        eventLocation = call['location'] as String;
-
         await db.finishCall(
           callId: call['id'] as int,
           observation: observation,
           position: position,
         );
-
-        ticket.clear();
       }
 
       await db.insertEvent(
@@ -638,6 +721,7 @@ class _HomePageState extends State<HomePage> {
       }
     } catch (e) {
       message(e.toString().replaceFirst('Exception: ', ''));
+      await refresh();
     } finally {
       if (mounted) {
         setState(() => busy = false);
@@ -689,16 +773,14 @@ class _HomePageState extends State<HomePage> {
 
   String eventTime(
     List<EventRecord> events,
-    String name, {
-    bool last = false,
-  }) {
+    String name,
+  ) {
     final matches = events.where((e) => e.event == name).toList();
 
     if (matches.isEmpty) return '';
 
-    final item = last ? matches.last : matches.first;
-
-    return DateFormat('dd/MM/yyyy HH:mm:ss').format(item.timestamp);
+    return DateFormat('dd/MM/yyyy HH:mm:ss')
+        .format(matches.first.timestamp);
   }
 
   Future<List<List<dynamic>>> createReportRows(
@@ -735,16 +817,16 @@ class _HomePageState extends State<HomePage> {
       for (final call in calls) {
         rows.add([
           trip.id,
-          call['technician'],
-          call['ticket'],
-          call['location'],
+          trip.technician,
+          trip.ticket,
+          trip.location,
           eventTime(events, 'Saída matriz'),
           eventTime(events, 'Chegada à loja'),
           formatTime(call['started_at_utc']),
           formatTime(call['finished_at_utc']),
           call['observation'],
-          eventTime(events, 'Saída da loja', last: true),
-          eventTime(events, 'Chegada matriz', last: true),
+          eventTime(events, 'Saída da loja'),
+          eventTime(events, 'Chegada matriz'),
           call['start_latitude'] ?? '',
           call['start_longitude'] ?? '',
           call['start_accuracy_m'] ?? '',
@@ -794,13 +876,15 @@ class _HomePageState extends State<HomePage> {
       ticket.clear();
       location.clear();
 
+      if (mounted) {
+        message('Viagem finalizada. Relatório gerado.');
+      }
+
       await Share.shareXFiles(
         [XFile(file.path, mimeType: 'text/csv')],
         subject: 'Relatório TI Controle - Viagem ${trip.id}',
-        text: 'Relatório dos chamados da viagem ${trip.id}.',
+        text: 'Relatório da viagem ${trip.id}.',
       );
-
-      message('Viagem finalizada. Relatório gerado.');
     } catch (e) {
       message(
         'Erro ao gerar relatório: '
@@ -872,6 +956,7 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final latest = records.isEmpty ? null : records.first;
+    final locked = activeTrip != null || pendingTrip != null;
 
     return Scaffold(
       appBar: AppBar(
@@ -888,9 +973,14 @@ class _HomePageState extends State<HomePage> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            Text(
+              'CADASTRO DA VIAGEM',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 10),
             TextField(
               controller: technician,
-              enabled: activeTrip == null && pendingTrip == null,
+              enabled: !locked && !busy,
               decoration: const InputDecoration(
                 labelText: 'Nome do técnico',
                 border: OutlineInputBorder(),
@@ -900,7 +990,7 @@ class _HomePageState extends State<HomePage> {
             const SizedBox(height: 12),
             TextField(
               controller: ticket,
-              enabled: activeTrip != null && pendingTrip == null,
+              enabled: !locked && !busy,
               decoration: const InputDecoration(
                 labelText: 'Número do ticket / chamado',
                 hintText: 'Ex.: INC123456',
@@ -911,7 +1001,7 @@ class _HomePageState extends State<HomePage> {
             const SizedBox(height: 12),
             TextField(
               controller: location,
-              enabled: activeTrip != null && pendingTrip == null,
+              enabled: !locked && !busy,
               decoration: const InputDecoration(
                 labelText: 'Local de atendimento',
                 hintText: 'Ex.: Loja 12',
@@ -919,6 +1009,21 @@ class _HomePageState extends State<HomePage> {
                 prefixIcon: Icon(Icons.store_outlined),
               ),
             ),
+            if (locked) ...[
+              const SizedBox(height: 8),
+              const Row(
+                children: [
+                  Icon(Icons.lock_outline, size: 16),
+                  SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Cadastro bloqueado até a finalização da viagem.',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 16),
             Card(
               child: Padding(
@@ -1048,9 +1153,9 @@ class _HomePageState extends State<HomePage> {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Cada chamado gera uma linha no relatório CSV, '
-              'com ticket, local, horários, observação e coordenadas. '
-              'Os dados ficam armazenados neste aparelho.',
+              'Cada viagem gera uma linha no relatório CSV, '
+              'com técnico, ticket, local, horários, observação '
+              'e coordenadas GPS. Os dados ficam armazenados neste aparelho.',
               style: TextStyle(
                 fontSize: 12,
                 color: Colors.black54,
