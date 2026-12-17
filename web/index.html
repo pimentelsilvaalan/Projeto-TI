@@ -1,1 +1,493 @@
 
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TI Controle | Portal</title>
+<style>
+:root {
+  --navy:#102b46;
+  --blue:#1769aa;
+  --light:#f3f6fa;
+  --white:#fff;
+  --text:#263445;
+  --muted:#718096;
+  --border:#e3e9f0;
+}
+* { box-sizing:border-box; }
+body {
+  margin:0;
+  font-family:Arial,Helvetica,sans-serif;
+  background:var(--light);
+  color:var(--text);
+}
+button,input { font:inherit; }
+.hidden { display:none !important; }
+
+/* LOGIN */
+.login-screen {
+  min-height:100vh;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:20px;
+  background:linear-gradient(140deg,#102b46,#1769aa);
+}
+.login-card {
+  background:white;
+  width:100%;
+  max-width:390px;
+  padding:36px;
+  border-radius:18px;
+  box-shadow:0 20px 60px #071b2c55;
+}
+.brand {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  margin-bottom:30px;
+}
+.brand-icon {
+  width:48px;
+  height:48px;
+  background:#e5f1fb;
+  color:var(--blue);
+  border-radius:12px;
+  display:grid;
+  place-items:center;
+  font-size:25px;
+  font-weight:bold;
+}
+.brand h1 { font-size:21px; margin:0; }
+.brand p { margin:4px 0 0; color:var(--muted); font-size:12px; }
+.login-card h2 { margin:0 0 8px; font-size:23px; }
+.login-card .subtitle { color:var(--muted); font-size:14px; margin-bottom:24px; }
+.field { margin-bottom:17px; }
+.field label { display:block; font-size:13px; font-weight:bold; margin-bottom:7px; }
+.field input {
+  width:100%;
+  padding:13px;
+  border:1px solid var(--border);
+  border-radius:8px;
+  outline:none;
+}
+.field input:focus { border-color:var(--blue); }
+.primary-btn {
+  width:100%;
+  border:0;
+  border-radius:8px;
+  background:var(--blue);
+  color:white;
+  padding:14px;
+  font-weight:bold;
+  cursor:pointer;
+}
+.primary-btn:hover { background:#10578f; }
+.error { color:#c0392b; font-size:13px; margin:12px 0 0; }
+.login-note { margin-top:22px; font-size:11px; color:var(--muted); text-align:center; }
+
+/* PORTAL */
+.portal { min-height:100vh; display:flex; }
+.sidebar {
+  width:245px;
+  background:var(--navy);
+  color:white;
+  padding:22px 14px;
+  flex-shrink:0;
+}
+.side-brand {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:0 10px 25px;
+  border-bottom:1px solid #ffffff22;
+}
+.side-brand .brand-icon { width:40px; height:40px; }
+.side-brand strong { display:block; font-size:16px; }
+.side-brand small { color:#b9c9d9; font-size:11px; }
+.menu-label {
+  color:#91a9bf;
+  font-size:10px;
+  letter-spacing:1.3px;
+  margin:25px 10px 10px;
+}
+.nav-btn {
+  width:100%;
+  display:flex;
+  align-items:center;
+  gap:12px;
+  border:0;
+  padding:12px;
+  margin:3px 0;
+  color:#dce8f3;
+  background:transparent;
+  border-radius:8px;
+  text-align:left;
+  cursor:pointer;
+  font-size:13px;
+}
+.nav-btn:hover,.nav-btn.active { background:#ffffff1c; color:white; }
+.nav-btn span { width:20px; text-align:center; }
+.main-area { flex:1; min-width:0; }
+.topbar {
+  height:72px;
+  background:white;
+  border-bottom:1px solid var(--border);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:0 28px;
+}
+.topbar-title { font-weight:bold; }
+.user-area { display:flex; align-items:center; gap:12px; font-size:13px; }
+.avatar {
+  width:36px;
+  height:36px;
+  border-radius:50%;
+  background:#e5f1fb;
+  color:var(--blue);
+  display:grid;
+  place-items:center;
+  font-weight:bold;
+}
+.logout {
+  border:1px solid var(--border);
+  background:white;
+  padding:8px 12px;
+  border-radius:7px;
+  cursor:pointer;
+  color:var(--text);
+}
+.content { padding:28px; max-width:1400px; margin:auto; }
+.page-heading { margin-bottom:24px; }
+.page-heading h2 { margin:0 0 7px; font-size:24px; }
+.page-heading p { margin:0; color:var(--muted); font-size:14px; }
+.cards {
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:16px;
+}
+.stat-card {
+  background:white;
+  border:1px solid var(--border);
+  border-radius:12px;
+  padding:20px;
+}
+.stat-card .label { color:var(--muted); font-size:12px; }
+.stat-card .number { font-size:29px; font-weight:bold; margin:12px 0 5px; }
+.stat-card .detail { color:var(--muted); font-size:11px; }
+.panel {
+  background:white;
+  border:1px solid var(--border);
+  border-radius:12px;
+  padding:20px;
+  margin-top:20px;
+}
+.panel h3 { margin:0 0 16px; font-size:16px; }
+.table-wrap { overflow-x:auto; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th,td { text-align:left; padding:13px 10px; border-bottom:1px solid var(--border); }
+th { color:var(--muted); font-size:11px; }
+.tag {
+  display:inline-block;
+  padding:5px 9px;
+  border-radius:20px;
+  font-size:11px;
+  background:#e9f2fb;
+  color:#1769aa;
+}
+.tag.green { background:#e5f6ed; color:#16834c; }
+.tag.orange { background:#fff1dc; color:#a96808; }
+.placeholder {
+  background:white;
+  border:1px solid var(--border);
+  border-radius:12px;
+  padding:30px;
+  min-height:230px;
+}
+.placeholder h3 { margin-top:0; }
+.placeholder p { color:var(--muted); line-height:1.6; }
+.mobile-menu { display:none; }
+
+@media(max-width:900px) {
+  .cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .sidebar { width:205px; }
+  .content { padding:20px; }
+}
+@media(max-width:650px) {
+  .portal { display:block; }
+  .sidebar { width:100%; padding:12px; }
+  .side-brand { padding-bottom:12px; }
+  .menu-label { margin-top:15px; }
+  .nav-list { display:flex; flex-wrap:wrap; }
+  .nav-btn { width:auto; padding:9px; font-size:11px; }
+  .topbar { height:auto; min-height:65px; padding:12px 15px; }
+  .topbar-title { font-size:13px; }
+  .user-area { gap:7px; font-size:11px; }
+  .user-name { display:none; }
+  .content { padding:16px; }
+  .cards { grid-template-columns:1fr 1fr; gap:9px; }
+  .stat-card { padding:13px; }
+  .stat-card .number { font-size:23px; }
+  .logout { padding:7px; font-size:11px; }
+}
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<section id="loginScreen" class="login-screen">
+  <div class="login-card">
+    <div class="brand">
+      <div class="brand-icon">TI</div>
+      <div>
+        <h1>TI CONTROLE</h1>
+        <p>Portal de gestão operacional</p>
+      </div>
+    </div>
+
+    <h2>Acessar portal</h2>
+    <p class="subtitle">Entre com seu usuário e senha.</p>
+
+    <form id="loginForm">
+      <div class="field">
+        <label for="username">Usuário</label>
+        <input id="username" autocomplete="username" placeholder="Digite seu usuário" required>
+      </div>
+      <div class="field">
+        <label for="password">Senha</label>
+        <input id="password" type="password" autocomplete="current-password" placeholder="Digite sua senha" required>
+      </div>
+      <button class="primary-btn" type="submit">Entrar no portal</button>
+      <p id="loginError" class="error hidden">Usuário ou senha incorretos.</p>
+    </form>
+    <div class="login-note">TI Controle • Ambiente de testes</div>
+  </div>
+</section>
+
+<!-- PORTAL -->
+<section id="portal" class="portal hidden">
+  <aside class="sidebar">
+    <div class="side-brand">
+      <div class="brand-icon">TI</div>
+      <div>
+        <strong>TI CONTROLE</strong>
+        <small>Portal operacional</small>
+      </div>
+    </div>
+
+    <div class="menu-label">MENU PRINCIPAL</div>
+    <nav id="navigation" class="nav-list"></nav>
+  </aside>
+
+  <main class="main-area">
+    <header class="topbar">
+      <div class="topbar-title" id="topbarTitle">Visão geral</div>
+      <div class="user-area">
+        <div class="avatar" id="avatar">A</div>
+        <div class="user-name">
+          <strong id="displayUser">Administrador</strong><br>
+          <span id="displayRole">Administrador</span>
+        </div>
+        <button class="logout" onclick="logout()">Sair</button>
+      </div>
+    </header>
+
+    <div class="content" id="pageContent"></div>
+  </main>
+</section>
+
+<script>
+const accounts = [
+  { username: "admin", password: "admin", name: "Administrador", role: "admin" }
+];
+
+const menus = {
+  admin: [
+    ["home", "⌂", "Visão geral"],
+    ["tickets", "▤", "Chamados"],
+    ["map", "⌖", "Mapa operacional"],
+    ["pilots", "♙", "Pilotos"],
+    ["indicators", "▥", "Indicadores"],
+    ["stores", "▦", "Lojas e Bases"],
+    ["users", "♧", "Usuários"],
+    ["reports", "▧", "Relatórios"],
+    ["settings", "⚙", "Configurações"]
+  ],
+  support: [
+    ["home", "⌂", "Visão geral"],
+    ["tickets", "▤", "Chamados"],
+    ["map", "⌖", "Mapa operacional"],
+    ["pilots", "♙", "Pilotos"],
+    ["indicators", "▥", "Indicadores"]
+  ],
+  pilot: [
+    ["home", "⌂", "Visão geral"],
+    ["map", "⌖", "Mapa operacional"],
+    ["indicators", "▥", "Indicadores"],
+    ["myTickets", "▤", "Meus chamados"]
+  ]
+};
+
+const titles = {
+  home: "Visão geral",
+  tickets: "Chamados",
+  map: "Mapa operacional",
+  pilots: "Pilotos",
+  indicators: "Indicadores",
+  stores: "Lojas e Bases",
+  users: "Usuários",
+  reports: "Relatórios",
+  settings: "Configurações",
+  myTickets: "Meus chamados"
+};
+
+let currentUser = null;
+
+document.getElementById("loginForm").addEventListener("submit", function(e) {
+  e.preventDefault();
+
+  const user = document.getElementById("username").value.trim();
+  const pass = document.getElementById("password").value;
+
+  const account = accounts.find(a =>
+    a.username === user && a.password === pass
+  );
+
+  if (!account) {
+    document.getElementById("loginError").classList.remove("hidden");
+    return;
+  }
+
+  currentUser = account;
+  document.getElementById("loginError").classList.add("hidden");
+  openPortal();
+});
+
+function openPortal() {
+  document.getElementById("loginScreen").classList.add("hidden");
+  document.getElementById("portal").classList.remove("hidden");
+
+  document.getElementById("displayUser").textContent = currentUser.name;
+  document.getElementById("displayRole").textContent =
+    roleName(currentUser.role);
+  document.getElementById("avatar").textContent =
+    currentUser.name.charAt(0).toUpperCase();
+
+  buildMenu();
+  showPage("home");
+}
+
+function roleName(role) {
+  return {
+    admin: "Administrador",
+    support: "Suporte",
+    pilot: "Piloto"
+  }[role] || role;
+}
+
+function buildMenu() {
+  const nav = document.getElementById("navigation");
+  nav.innerHTML = "";
+
+  menus[currentUser.role].forEach(item => {
+    const button = document.createElement("button");
+    button.className = "nav-btn";
+    button.dataset.page = item[0];
+    button.innerHTML = `<span>${item[1]}</span>${item[2]}`;
+    button.onclick = () => showPage(item[0]);
+    nav.appendChild(button);
+  });
+}
+
+function showPage(page) {
+  const allowed = menus[currentUser.role].some(item => item[0] === page);
+  if (!allowed) return;
+
+  document.querySelectorAll(".nav-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.page === page);
+  });
+
+  document.getElementById("topbarTitle").textContent = titles[page];
+  const content = document.getElementById("pageContent");
+
+  if (page === "home") {
+    content.innerHTML = `
+      <div class="page-heading">
+        <h2>Bem-vindo ao TI Controle</h2>
+        <p>Acompanhe a operação técnica e os indicadores do sistema.</p>
+      </div>
+      <div class="cards">
+        <div class="stat-card">
+          <div class="label">Chamados abertos</div>
+          <div class="number">18</div>
+          <div class="detail">Dados demonstrativos</div>
+        </div>
+        <div class="stat-card">
+          <div class="label">Chamados solucionados</div>
+          <div class="number">42</div>
+          <div class="detail">Dados demonstrativos</div>
+        </div>
+        <div class="stat-card">
+          <div class="label">Pilotos disponíveis</div>
+          <div class="number">6</div>
+          <div class="detail">Dados demonstrativos</div>
+        </div>
+        <div class="stat-card">
+          <div class="label">Atendimentos pendentes</div>
+          <div class="number">4</div>
+          <div class="detail">Dados demonstrativos</div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Últimos chamados</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>CHAMADO</th><th>LOJA</th><th>DESCRIÇÃO</th><th>STATUS</th></tr></thead>
+            <tbody>
+              <tr><td>INC1001</td><td>Loja 12</td><td>Impressora fiscal</td><td><span class="tag orange">Em atendimento</span></td></tr>
+              <tr><td>INC1002</td><td>Loja 08</td><td>Terminal de consulta</td><td><span class="tag">Aguardando direcionamento</span></td></tr>
+              <tr><td>INC1003</td><td>Loja 21</td><td>Problema de rede</td><td><span class="tag green">Solucionado</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+    return;
+  }
+
+  const descriptions = {
+    tickets: "Área de abertura, acompanhamento e direcionamento dos chamados técnicos.",
+    map: "Visualização operacional das lojas, Bases e localização dos pilotos.",
+    pilots: "Cadastro, disponibilidade e acompanhamento dos pilotos.",
+    indicators: "Indicadores de atendimento, produtividade, pendências e desempenho.",
+    stores: "Cadastro e manutenção das lojas e das Bases operacionais.",
+    users: "Gerenciamento de usuários, senhas e perfis de acesso.",
+    reports: "Relatórios operacionais e exportação de dados.",
+    settings: "Configurações gerais do portal TI Controle.",
+    myTickets: "Aqui o piloto poderá consultar os chamados atribuídos e os atendimentos realizados por ele."
+  };
+
+  content.innerHTML = `
+    <div class="page-heading">
+      <h2>${titles[page]}</h2>
+      <p>${descriptions[page]}</p>
+    </div>
+    <div class="placeholder">
+      <h3>${titles[page]}</h3>
+      <p>Este módulo está previsto para a próxima etapa de desenvolvimento.</p>
+      <p>Os dados e funcionalidades serão implementados nesta área, mantendo as permissões do perfil ${roleName(currentUser.role)}.</p>
+    </div>`;
+}
+
+function logout() {
+  currentUser = null;
+  document.getElementById("portal").classList.add("hidden");
+  document.getElementById("loginScreen").classList.remove("hidden");
+  document.getElementById("loginForm").reset();
+  document.getElementById("pageContent").innerHTML = "";
+}
+</script>
+</body>
+</html>
