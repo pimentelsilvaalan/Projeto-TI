@@ -783,62 +783,144 @@ class _HomePageState extends State<HomePage> {
         .format(matches.first.timestamp);
   }
 
-  Future<List<List<dynamic>>> createReportRows(
-    List<TripRecord> trips,
-  ) async {
-    final db = LocalDatabase.instance;
 
-    final rows = <List<dynamic>>[
-      [
-        'Viagem',
-        'Tecnico',
-        'Ticket',
-        'Local de atendimento',
-        'Saida da matriz',
-        'Chegada a loja',
-        'Inicio atendimento',
-        'Final atendimento',
-        'Observacao',
-        'Saida da loja',
-        'Chegada matriz',
-        'Latitude inicio',
-        'Longitude inicio',
-        'Precisao inicio (m)',
-        'Latitude final',
-        'Longitude final',
-        'Precisao final (m)',
-      ],
-    ];
+Future<List<List<dynamic>>> createReportRows(
+  List<TripRecord> trips,
+) async {
+  final db = LocalDatabase.instance;
 
-    for (final trip in trips) {
-      final calls = await db.callsByTrip(trip.id);
-      final events = await db.eventsByTrip(trip.id);
+  final rows = <List<dynamic>>[
+    [
+      'ID Viagem',
+      'Tecnico',
+      'Ticket',
+      'Local Atendimento',
 
-      for (final call in calls) {
-        rows.add([
-          trip.id,
-          trip.technician,
-          trip.ticket,
-          trip.location,
-          eventTime(events, 'Saída matriz'),
-          eventTime(events, 'Chegada à loja'),
-          formatTime(call['started_at_utc']),
-          formatTime(call['finished_at_utc']),
-          call['observation'],
-          eventTime(events, 'Saída da loja'),
-          eventTime(events, 'Chegada matriz'),
-          call['start_latitude'] ?? '',
-          call['start_longitude'] ?? '',
-          call['start_accuracy_m'] ?? '',
-          call['end_latitude'] ?? '',
-          call['end_longitude'] ?? '',
-          call['end_accuracy_m'] ?? '',
-        ]);
+      'Saida Matriz - Data/Hora',
+      'Saida Matriz - Latitude',
+      'Saida Matriz - Longitude',
+      'Saida Matriz - Precisao',
+
+      'Chegada Loja - Data/Hora',
+      'Chegada Loja - Latitude',
+      'Chegada Loja - Longitude',
+      'Chegada Loja - Precisao',
+
+      'Inicio Atendimento - Data/Hora',
+      'Inicio Atendimento - Latitude',
+      'Inicio Atendimento - Longitude',
+      'Inicio Atendimento - Precisao',
+
+      'Final Atendimento - Data/Hora',
+      'Final Atendimento - Latitude',
+      'Final Atendimento - Longitude',
+      'Final Atendimento - Precisao',
+
+      'Observacao',
+
+      'Saida Loja - Data/Hora',
+      'Saida Loja - Latitude',
+      'Saida Loja - Longitude',
+      'Saida Loja - Precisao',
+
+      'Chegada Matriz - Data/Hora',
+      'Chegada Matriz - Latitude',
+      'Chegada Matriz - Longitude',
+      'Chegada Matriz - Precisao',
+    ],
+  ];
+
+  final eventNames = [
+    'Saída matriz',
+    'Chegada à loja',
+    'Início atendimento',
+    'Final atendimento',
+    'Saída da loja',
+    'Chegada matriz',
+  ];
+
+  for (final trip in trips) {
+    final calls = await db.callsByTrip(trip.id);
+    final events = await db.eventsByTrip(trip.id);
+
+    final eventMap = <String, EventRecord>{};
+
+    for (final event in events) {
+      if (eventNames.contains(event.event)) {
+        eventMap[event.event] = event;
       }
     }
 
-    return rows;
+    // Se não houver chamado associado, ainda exporta
+    // a viagem e todos os eventos que estiverem salvos.
+    final callList = calls.isEmpty
+        ? <Map<String, Object?>>[{}]
+        : calls;
+
+    for (final call in callList) {
+      List<dynamic> eventData(String name) {
+        final event = eventMap[name];
+
+        if (event == null) {
+          return ['', '', '', ''];
+        }
+
+        return [
+          DateFormat('dd/MM/yyyy HH:mm:ss')
+              .format(event.timestamp),
+          event.latitude,
+          event.longitude,
+          event.accuracy,
+        ];
+      }
+
+      final start = eventData('Saída matriz');
+      final arrival = eventData('Chegada à loja');
+      final serviceStart = eventData('Início atendimento');
+      final serviceEnd = eventData('Final atendimento');
+      final storeExit = eventData('Saída da loja');
+      final matrixArrival = eventData('Chegada matriz');
+
+      // Compatibilidade com chamados antigos:
+      // aproveita os horários e GPS já salvos em service_calls.
+      if (serviceStart[0] == '' &&
+          call['started_at_utc'] != null) {
+        serviceStart[0] = formatTime(call['started_at_utc']);
+        serviceStart[1] = call['start_latitude'] ?? '';
+        serviceStart[2] = call['start_longitude'] ?? '';
+        serviceStart[3] = call['start_accuracy_m'] ?? '';
+      }
+
+      if (serviceEnd[0] == '' &&
+          call['finished_at_utc'] != null) {
+        serviceEnd[0] = formatTime(call['finished_at_utc']);
+        serviceEnd[1] = call['end_latitude'] ?? '';
+        serviceEnd[2] = call['end_longitude'] ?? '';
+        serviceEnd[3] = call['end_accuracy_m'] ?? '';
+      }
+
+      rows.add([
+        trip.id,
+        trip.technician,
+        trip.ticket,
+        trip.location,
+
+        ...start,
+        ...arrival,
+        ...serviceStart,
+        ...serviceEnd,
+
+        call['observation'] ?? '',
+
+        ...storeExit,
+        ...matrixArrival,
+      ]);
+    }
   }
+
+  return rows;
+}
+
 
   Future<void> finalizeTrip(TripRecord trip) async {
     if (busy) return;
