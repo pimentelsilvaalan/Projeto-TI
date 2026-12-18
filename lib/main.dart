@@ -713,7 +713,6 @@ class _HomePageState extends State<HomePage> {
         return;
       }
 
-      // Exatamente 16 caracteres
       if (ticketText.length != 16) {
         message(
           'O número do chamado deve ter exatamente 16 caracteres '
@@ -859,7 +858,7 @@ class _HomePageState extends State<HomePage> {
         title: const Text('Finalizar viagem?'),
         content: const Text(
           'A chegada à Base foi registrada.\n\n'
-          'Deseja finalizar esta viagem e gerar o relatório CSV?',
+          'Deseja finalizar esta viagem e gerar o relatório?',
         ),
         actions: [
           TextButton(
@@ -1016,7 +1015,7 @@ class _HomePageState extends State<HomePage> {
     return rows;
   }
 
-  Future<File> createCsvFile({
+  Future<File> createReportFile({
     required List<List<dynamic>> rows,
     required String fileName,
   }) async {
@@ -1029,6 +1028,7 @@ class _HomePageState extends State<HomePage> {
     final dir = await getTemporaryDirectory();
     final file = File(p.join(dir.path, fileName));
 
+    // BOM UTF-8 + conteúdo separado por ;
     await file.writeAsString(
       '\uFEFF$csv',
       encoding: utf8,
@@ -1052,9 +1052,9 @@ class _HomePageState extends State<HomePage> {
 
       final fileName =
           'ti_controle_viagem_${trip.id}_'
-          '${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}.csv';
+          '${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}.txt';
 
-      final file = await createCsvFile(
+      final file = await createReportFile(
         rows: rows,
         fileName: fileName,
       );
@@ -1073,16 +1073,14 @@ class _HomePageState extends State<HomePage> {
       location.clear();
 
       if (mounted) {
-        message('Viagem finalizada. Arquivo CSV gerado.');
+        message('Viagem finalizada. Arquivo gerado com sucesso.');
       }
 
-      // IMPORTANTE: não passar o parâmetro "text"
-      // para o Android não salvar o texto como .txt
       await Share.shareXFiles(
         [
           XFile(
             file.path,
-            mimeType: 'text/csv',
+            mimeType: 'text/plain',
             name: fileName,
           ),
         ],
@@ -1131,33 +1129,32 @@ class _HomePageState extends State<HomePage> {
 
       final fileName =
           'ti_controle_historico_'
-          '${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}.csv';
+          '${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}.txt';
 
-      final file = await createCsvFile(
+      final file = await createReportFile(
         rows: rows,
         fileName: fileName,
       );
 
       if (!await file.exists()) {
-        throw Exception('O arquivo CSV não foi criado.');
+        throw Exception('O arquivo não foi criado.');
       }
 
       if (await file.length() == 0) {
-        throw Exception('O arquivo CSV foi criado vazio.');
+        throw Exception('O arquivo foi criado vazio.');
       }
 
       if (mounted) {
         message(
-          'Histórico CSV gerado com ${rows.length - 1} linha(s).',
+          'Histórico gerado com ${rows.length - 1} linha(s).',
         );
       }
 
-      // IMPORTANTE: não passar o parâmetro "text"
       await Share.shareXFiles(
         [
           XFile(
             file.path,
-            mimeType: 'text/csv',
+            mimeType: 'text/plain',
             name: fileName,
           ),
         ],
@@ -1165,7 +1162,7 @@ class _HomePageState extends State<HomePage> {
       );
     } catch (e) {
       message(
-        'Erro ao exportar CSV: '
+        'Erro ao exportar histórico: '
         '${e.toString().replaceFirst('Exception: ', '')}',
       );
     } finally {
@@ -1195,7 +1192,7 @@ class _HomePageState extends State<HomePage> {
           IconButton(
             onPressed: busy ? null : exportCsv,
             icon: const Icon(Icons.file_download_outlined),
-            tooltip: 'Exportar histórico CSV',
+            tooltip: 'Exportar histórico',
           ),
         ],
       ),
@@ -1418,15 +1415,14 @@ class _HomePageState extends State<HomePage> {
             OutlinedButton.icon(
               onPressed: busy ? null : exportCsv,
               icon: const Icon(Icons.table_view),
-              label: const Text('Exportar histórico completo CSV'),
+              label: const Text('Exportar histórico completo'),
             ),
 
             const SizedBox(height: 8),
 
             const Text(
-              'Cada viagem gera dados no relatório CSV, '
-              'com técnico, chamado, Base de origem, loja de destino, '
-              'horários, resultado do atendimento, observação e coordenadas GPS. '
+              'O relatório é gerado em formato de planilha (.txt). '
+              'Pode ser aberto no Excel ou Google Planilhas. '
               'Os dados ficam armazenados neste aparelho.',
               style: TextStyle(
                 fontSize: 12,
