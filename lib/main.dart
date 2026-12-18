@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 import 'dart:io';
 
@@ -713,8 +712,19 @@ class _HomePageState extends State<HomePage> {
         return;
       }
 
-      if (!RegExp(r'^\d{16}$').hasMatch(ticket.text.trim())) {
-        message('O chamado deve conter exatamente 16 números.');
+      final ticketText = ticket.text.trim();
+
+      if (ticketText.isEmpty) {
+        message('Informe o número do chamado.');
+        return;
+      }
+
+      // Validação: exatamente 16 caracteres
+      if (ticketText.length != 16) {
+        message(
+          'O número do chamado deve ter exatamente 16 caracteres '
+          '(atual: ${ticketText.length}).',
+        );
         return;
       }
 
@@ -1031,14 +1041,15 @@ class _HomePageState extends State<HomePage> {
     final csv = const ListToCsvConverter(
       fieldDelimiter: ';',
       textDelimiter: '"',
+      eol: '\r\n', // CRLF - melhor compatibilidade com Excel
     ).convert(rows);
 
-    final dir = await getApplicationDocumentsDirectory();
-
+    // Diretório temporário é mais confiável para compartilhamento
+    final dir = await getTemporaryDirectory();
     final file = File(p.join(dir.path, fileName));
 
     await file.writeAsString(
-      '\uFEFF$csv',
+      '\uFEFF$csv', // BOM UTF-8
       encoding: utf8,
       flush: true,
     );
@@ -1058,11 +1069,13 @@ class _HomePageState extends State<HomePage> {
         throw Exception('Não foi possível montar os dados da viagem.');
       }
 
+      final fileName =
+          'ti_controle_viagem_${trip.id}_'
+          '${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}.csv';
+
       final file = await createCsvFile(
         rows: rows,
-        fileName:
-            'ti_controle_viagem_${trip.id}_'
-            '${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}.csv',
+        fileName: fileName,
       );
 
       await LocalDatabase.instance.updateTripStatus(
@@ -1087,10 +1100,11 @@ class _HomePageState extends State<HomePage> {
           XFile(
             file.path,
             mimeType: 'text/csv',
-            name: p.basename(file.path),
+            name: fileName, // força o nome .csv
           ),
         ],
         subject: 'Relatório TI Controle - Viagem ${trip.id}',
+        text: 'Relatório CSV da viagem ${trip.id}.',
       );
     } catch (e) {
       message(
@@ -1133,11 +1147,13 @@ class _HomePageState extends State<HomePage> {
         return;
       }
 
+      final fileName =
+          'ti_controle_historico_'
+          '${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}.csv';
+
       final file = await createCsvFile(
         rows: rows,
-        fileName:
-            'ti_controle_historico_'
-            '${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}.csv',
+        fileName: fileName,
       );
 
       if (!await file.exists()) {
@@ -1159,10 +1175,11 @@ class _HomePageState extends State<HomePage> {
           XFile(
             file.path,
             mimeType: 'text/csv',
-            name: p.basename(file.path),
+            name: fileName, // força o nome .csv
           ),
         ],
         subject: 'Histórico completo TI Controle',
+        text: 'Histórico de viagens e atendimentos em CSV.',
       );
     } catch (e) {
       message(
@@ -1225,17 +1242,17 @@ class _HomePageState extends State<HomePage> {
             TextField(
               controller: ticket,
               enabled: !locked && !busy,
-              keyboardType: TextInputType.number,
+              maxLength: 16, // limita a 16 caracteres
               inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(16),
+                FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')), // só letras e números
               ],
               decoration: const InputDecoration(
                 labelText: 'Número do chamado',
-                hintText: 'Digite os 16 números',
+                hintText: 'Exatamente 16 caracteres',
                 border: OutlineInputBorder(),
                 prefixIcon:
                     Icon(Icons.confirmation_number_outlined),
+                counterText: '', // esconde o contador se quiser
               ),
             ),
 
