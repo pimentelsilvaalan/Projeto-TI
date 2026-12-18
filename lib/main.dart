@@ -1080,18 +1080,17 @@ class _HomePageState extends State<HomePage> {
       if (mounted) {
         message('Viagem finalizada. Arquivo CSV gerado.');
       }
+
       await Share.shareXFiles(
-  [
-    XFile(
-      file.path,
-      mimeType: 'text/csv',
-    ),
-  ],
-  subject: 'Histórico completo TI Controle',
-  text: 'Histórico de viagens e atendimentos em CSV.',
-);
-
-
+        [
+          XFile(
+            file.path,
+            mimeType: 'text/csv',
+          ),
+        ],
+        subject: 'Relatório TI Controle - Viagem ${trip.id}',
+        text: 'Relatório CSV da viagem ${trip.id}.',
+      );
     } catch (e) {
       message(
         'Erro ao gerar relatório: '
