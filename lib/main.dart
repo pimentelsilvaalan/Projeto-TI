@@ -39,7 +39,6 @@ class TripRecord {
   final int id;
   final String technician;
   final String ticket;
-  // Mantido como "matrix" internamente para preservar o banco existente.
   final String matrix;
   final String location;
   final String status;
@@ -69,7 +68,6 @@ class EventRecord {
   final int? id;
   final int tripId;
   final String technician;
-  // Os nomes internos dos eventos também são preservados.
   final String event;
   final String store;
   final DateTime timestamp;
@@ -518,10 +516,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   final technician = TextEditingController();
   final ticket = TextEditingController();
-
-  // O nome interno continua "matrix" para manter compatibilidade.
   final matrix = TextEditingController();
-
   final location = TextEditingController();
 
   bool busy = false;
@@ -534,7 +529,6 @@ class _HomePageState extends State<HomePage> {
   TripRecord? activeTrip;
   TripRecord? pendingTrip;
 
-  // Chave interna, texto exibido e ícone.
   final eventItems = const [
     ('Saída matriz', 'Saída da Base', Icons.business),
     ('Chegada à loja', 'Chegada à loja', Icons.store),
@@ -719,7 +713,7 @@ class _HomePageState extends State<HomePage> {
         return;
       }
 
-      // Validação: exatamente 16 caracteres
+      // Exatamente 16 caracteres
       if (ticketText.length != 16) {
         message(
           'O número do chamado deve ter exatamente 16 caracteres '
@@ -893,8 +887,6 @@ class _HomePageState extends State<HomePage> {
     return DateFormat('dd/MM/yyyy HH:mm:ss').format(date);
   }
 
-  // Cada viagem terá uma linha para cada chamado registrado.
-  // Viagens sem chamado também serão exportadas.
   Future<List<List<dynamic>>> createReportRows(
     List<TripRecord> trips,
   ) async {
@@ -908,35 +900,28 @@ class _HomePageState extends State<HomePage> {
         'Base de origem',
         'Loja de destino',
         'Status',
-
         'Saida Base - Data/Hora',
         'Saida Base - Latitude',
         'Saida Base - Longitude',
         'Saida Base - Precisao',
-
         'Chegada Loja - Data/Hora',
         'Chegada Loja - Latitude',
         'Chegada Loja - Longitude',
         'Chegada Loja - Precisao',
-
         'Inicio Atendimento - Data/Hora',
         'Inicio Atendimento - Latitude',
         'Inicio Atendimento - Longitude',
         'Inicio Atendimento - Precisao',
-
         'Final Atendimento - Data/Hora',
         'Final Atendimento - Latitude',
         'Final Atendimento - Longitude',
         'Final Atendimento - Precisao',
-
         'Resultado do atendimento',
         'Observacao',
-
         'Saida Loja - Data/Hora',
         'Saida Loja - Latitude',
         'Saida Loja - Longitude',
         'Saida Loja - Precisao',
-
         'Chegada Base - Data/Hora',
         'Chegada Base - Latitude',
         'Chegada Base - Longitude',
@@ -1016,15 +1001,12 @@ class _HomePageState extends State<HomePage> {
           trip.matrix,
           trip.location,
           trip.status,
-
           ...start,
           ...arrival,
           ...serviceStart,
           ...serviceEnd,
-
           call['result'] ?? '',
           call['observation'] ?? '',
-
           ...storeExit,
           ...baseArrival,
         ]);
@@ -1041,15 +1023,14 @@ class _HomePageState extends State<HomePage> {
     final csv = const ListToCsvConverter(
       fieldDelimiter: ';',
       textDelimiter: '"',
-      eol: '\r\n', // CRLF - melhor compatibilidade com Excel
+      eol: '\r\n',
     ).convert(rows);
 
-    // Diretório temporário é mais confiável para compartilhamento
     final dir = await getTemporaryDirectory();
     final file = File(p.join(dir.path, fileName));
 
     await file.writeAsString(
-      '\uFEFF$csv', // BOM UTF-8
+      '\uFEFF$csv',
       encoding: utf8,
       flush: true,
     );
@@ -1095,16 +1076,17 @@ class _HomePageState extends State<HomePage> {
         message('Viagem finalizada. Arquivo CSV gerado.');
       }
 
+      // IMPORTANTE: não passar o parâmetro "text"
+      // para o Android não salvar o texto como .txt
       await Share.shareXFiles(
         [
           XFile(
             file.path,
             mimeType: 'text/csv',
-            name: fileName, // força o nome .csv
+            name: fileName,
           ),
         ],
         subject: 'Relatório TI Controle - Viagem ${trip.id}',
-        text: 'Relatório CSV da viagem ${trip.id}.',
       );
     } catch (e) {
       message(
@@ -1170,16 +1152,16 @@ class _HomePageState extends State<HomePage> {
         );
       }
 
+      // IMPORTANTE: não passar o parâmetro "text"
       await Share.shareXFiles(
         [
           XFile(
             file.path,
             mimeType: 'text/csv',
-            name: fileName, // força o nome .csv
+            name: fileName,
           ),
         ],
         subject: 'Histórico completo TI Controle',
-        text: 'Histórico de viagens e atendimentos em CSV.',
       );
     } catch (e) {
       message(
@@ -1242,17 +1224,16 @@ class _HomePageState extends State<HomePage> {
             TextField(
               controller: ticket,
               enabled: !locked && !busy,
-              maxLength: 16, // limita a 16 caracteres
+              maxLength: 16,
               inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')), // só letras e números
+                FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')),
               ],
               decoration: const InputDecoration(
                 labelText: 'Número do chamado',
                 hintText: 'Exatamente 16 caracteres',
                 border: OutlineInputBorder(),
-                prefixIcon:
-                    Icon(Icons.confirmation_number_outlined),
-                counterText: '', // esconde o contador se quiser
+                prefixIcon: Icon(Icons.confirmation_number_outlined),
+                counterText: '',
               ),
             ),
 
@@ -1313,23 +1294,17 @@ class _HomePageState extends State<HomePage> {
                         letterSpacing: 1,
                       ),
                     ),
-
                     const SizedBox(height: 6),
-
                     Text(
                       status,
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
-
                     const SizedBox(height: 6),
-
                     Text(
                       'Próximo registro: ${displayEvent(expected())}',
                     ),
-
                     if (activeTrip != null)
                       Text('Viagem nº ${activeTrip!.id}'),
-
                     if (pendingTrip != null) ...[
                       Text('Viagem nº ${pendingTrip!.id}'),
                       const SizedBox(height: 12),
@@ -1346,7 +1321,6 @@ class _HomePageState extends State<HomePage> {
                         ),
                       ),
                     ],
-
                     if (latest != null)
                       Text(
                         'Último registro: '
