@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:csv/csv.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
@@ -712,8 +713,8 @@ class _HomePageState extends State<HomePage> {
         return;
       }
 
-      if (ticket.text.trim().isEmpty) {
-        message('Informe o número do chamado.');
+      if (!RegExp(r'^\d{16}$').hasMatch(ticket.text.trim())) {
+        message('O chamado deve conter exatamente 16 números.');
         return;
       }
 
@@ -1086,10 +1087,10 @@ class _HomePageState extends State<HomePage> {
           XFile(
             file.path,
             mimeType: 'text/csv',
+            name: p.basename(file.path),
           ),
         ],
         subject: 'Relatório TI Controle - Viagem ${trip.id}',
-        text: 'Relatório CSV da viagem ${trip.id}.',
       );
     } catch (e) {
       message(
@@ -1158,10 +1159,10 @@ class _HomePageState extends State<HomePage> {
           XFile(
             file.path,
             mimeType: 'text/csv',
+            name: p.basename(file.path),
           ),
         ],
         subject: 'Histórico completo TI Controle',
-        text: 'Histórico de viagens e atendimentos em CSV.',
       );
     } catch (e) {
       message(
@@ -1224,9 +1225,14 @@ class _HomePageState extends State<HomePage> {
             TextField(
               controller: ticket,
               enabled: !locked && !busy,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(16),
+              ],
               decoration: const InputDecoration(
                 labelText: 'Número do chamado',
-                hintText: 'Ex.: INC123456',
+                hintText: 'Digite os 16 números',
                 border: OutlineInputBorder(),
                 prefixIcon:
                     Icon(Icons.confirmation_number_outlined),
