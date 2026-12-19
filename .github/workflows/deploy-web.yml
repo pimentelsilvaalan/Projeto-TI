@@ -19,10 +19,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  publicar:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  # Job 1: prepara o artifact
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Baixar projeto
@@ -33,6 +31,14 @@ jobs:
         with:
           path: ti_controle_web
 
+  # Job 2: faz o deploy
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Publicar portal
         id: deployment
         uses: actions/deploy-pages@v4
