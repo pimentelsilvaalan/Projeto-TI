@@ -1,11 +1,12 @@
-name: Publicar TI Controle Web
+
+name: Publicar TI Controle Portal
 
 on:
   push:
     branches:
       - main
     paths:
-      - 'ti_controle_web/**'
+      - 'ti_controle_portal/**'
       - '.github/workflows/deploy-web.yml'
   workflow_dispatch:
 
@@ -19,7 +20,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Job 1: prepara o artifact
   build:
     runs-on: ubuntu-latest
     steps:
@@ -29,9 +29,8 @@ jobs:
       - name: Preparar portal
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ti_controle_web
+          path: ti_controle_portal
 
-  # Job 2: faz o deploy
   deploy:
     needs: build
     runs-on: ubuntu-latest
