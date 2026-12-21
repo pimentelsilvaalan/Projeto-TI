@@ -1,1 +1,146 @@
 
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TI Controle | Administração</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Arial,sans-serif;background:#f3f5f9;color:#202b3c}
+.layout{display:flex;min-height:100vh}
+.sidebar{width:245px;background:#14243a;color:white;padding:24px 15px;flex-shrink:0}
+.logo{font-size:22px;font-weight:bold;padding:8px 10px 30px}
+.logo span{color:#40b8d5}
+.menu-label{font-size:10px;color:#8fa2b9;margin:18px 10px 10px;letter-spacing:1.5px}
+.menu button{width:100%;border:0;background:transparent;color:#cbd5e1;text-align:left;padding:13px 12px;border-radius:7px;margin:2px 0;cursor:pointer;font-size:14px}
+.menu button:hover,.menu button.active{background:#25415f;color:white}
+.main{flex:1;min-width:0}
+.topbar{height:70px;background:white;border-bottom:1px solid #e5e9f0;display:flex;align-items:center;justify-content:space-between;padding:0 28px}
+.topbar strong{font-size:15px}
+.admin{font-size:13px;color:#526176}
+.content{padding:28px;max-width:1400px;margin:auto}
+h1{font-size:25px;margin-bottom:7px}
+.subtitle{color:#7b8798;font-size:13px;margin-bottom:25px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:15px}
+.card{background:white;padding:20px;border:1px solid #e7ebf1;border-radius:10px}
+.card small{color:#78869a;font-size:12px}
+.card strong{display:block;font-size:27px;margin:12px 0 5px}
+.card span{font-size:11px;color:#78869a}
+.section{margin-top:26px;background:white;border:1px solid #e7ebf1;border-radius:10px;padding:20px}
+.section h2{font-size:16px;margin-bottom:17px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:14px 10px;border-bottom:1px solid #edf0f4}
+th{color:#8190a3;font-size:11px;text-transform:uppercase}
+.status{padding:5px 9px;border-radius:20px;font-size:11px;background:#e8f6ee;color:#21834b}
+.warning{background:#fff4df;color:#a36b00}
+.actions{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.action{border:1px solid #e6eaf0;background:white;border-radius:9px;padding:17px;text-align:left;cursor:pointer;color:#25354a}
+.action:hover{border-color:#3988b9;background:#f8fbff}
+.action b{display:block;margin-bottom:7px}
+.action small{color:#8490a0}
+.mobile-menu{display:none;background:none;border:0;font-size:23px;cursor:pointer}
+@media(max-width:850px){
+.sidebar{width:210px}
+.cards{grid-template-columns:repeat(2,1fr)}
+.actions{grid-template-columns:repeat(2,1fr)}
+}
+@media(max-width:600px){
+.layout{display:block}
+.sidebar{display:none;width:100%}
+.sidebar.open{display:block}
+.topbar{padding:0 15px}
+.mobile-menu{display:block}
+.content{padding:20px 14px}
+.cards{gap:9px}
+.card{padding:14px}
+.card strong{font-size:23px}
+.actions{grid-template-columns:1fr 1fr}
+.section{overflow-x:auto;padding:14px}
+}
+</style>
+</head>
+<body>
+<div class="layout">
+<aside class="sidebar" id="sidebar">
+  <div class="logo">TI <span>CONTROLE</span></div>
+  <div class="menu-label">ADMINISTRAÇÃO</div>
+  <nav class="menu">
+    <button class="active" onclick="showPage('Visão geral',this)">▦ &nbsp; Visão geral</button>
+    <button onclick="showPage('Lojas',this)">▣ &nbsp; Lojas</button>
+    <button onclick="showPage('Inventário',this)">▤ &nbsp; Inventário</button>
+    <button onclick="showPage('Ocorrências e chamados',this)">▧ &nbsp; Ocorrências e chamados</button>
+    <div class="menu-label">OPERAÇÃO</div>
+    <button onclick="showPage('Estoque e suprimentos',this)">▣ &nbsp; Estoque e suprimentos</button>
+    <button onclick="showPage('Retirada de toners vazios',this)">▤ &nbsp; Retirada de toners</button>
+    <button onclick="showPage('Visitas e atendimentos',this)">⌖ &nbsp; Visitas e atendimentos</button>
+    <div class="menu-label">GESTÃO</div>
+    <button onclick="showPage('Relatórios',this)">▥ &nbsp; Relatórios</button>
+    <button onclick="showPage('Configurações',this)">⚙ &nbsp; Configurações</button>
+  </nav>
+</aside>
+<main class="main">
+<header class="topbar">
+  <div><button class="mobile-menu" onclick="toggleMenu()">☰</button> <strong>Portal de Gestão de TI</strong></div>
+  <div class="admin">ADM · Acesso de desenvolvimento</div>
+</header>
+<div class="content" id="content">
+  <h1>Visão geral</h1>
+  <p class="subtitle">Acompanhamento operacional das lojas · TI Controle</p>
+  <div class="cards">
+    <div class="card"><small>Lojas cadastradas</small><strong>06</strong><span>Unidades acompanhadas</span></div>
+    <div class="card"><small>Equipamentos</small><strong>—</strong><span>Aguardando inventário</span></div>
+    <div class="card"><small>Ocorrências abertas</small><strong>—</strong><span>Aguardando registros</span></div>
+    <div class="card"><small>Conferências mensais</small><strong>—</strong><span>Aguardando implantação</span></div>
+  </div>
+  <div class="section">
+    <h2>Acompanhamento das lojas</h2>
+    <table>
+      <thead><tr><th>Loja</th><th>Inventário</th><th>Conferência</th><th>Situação</th></tr></thead>
+      <tbody>
+        <tr><td>Loja 01</td><td>Aguardando</td><td>Não iniciada</td><td><span class="status warning">Pendente</span></td></tr>
+        <tr><td>Loja 02</td><td>Aguardando</td><td>Não iniciada</td><td><span class="status warning">Pendente</span></td></tr>
+        <tr><td>Loja 03</td><td>Aguardando</td><td>Não iniciada</td><td><span class="status warning">Pendente</span></td></tr>
+        <tr><td>Demais lojas</td><td>Aguardando</td><td>Não iniciada</td><td><span class="status warning">Pendente</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="section">
+    <h2>Acessos rápidos</h2>
+    <div class="actions">
+      <button class="action" onclick="showPage('Lojas')"><b>▣ Cadastro de lojas</b><small>Unidades e setores</small></button>
+      <button class="action" onclick="showPage('Inventário')"><b>▤ Inventário</b><small>Equipamentos e componentes</small></button>
+      <button class="action" onclick="showPage('Ocorrências e chamados')"><b>▧ Ocorrências</b><small>Atendimentos e tratativas</small></button>
+      <button class="action" onclick="showPage('Estoque e suprimentos')"><b>▣ Estoque</b><small>Reservas e suprimentos</small></button>
+      <button class="action" onclick="showPage('Visitas e atendimentos')"><b>⌖ Visitas</b><small>Atendimentos presenciais</small></button>
+      <button class="action" onclick="showPage('Relatórios')"><b>▥ Relatórios</b><small>Indicadores e resultados</small></button>
+    </div>
+  </div>
+</div>
+</main>
+</div>
+<script>
+function toggleMenu(){
+ document.getElementById('sidebar').classList.toggle('open');
+}
+function showPage(name,button){
+ document.querySelectorAll('.menu button').forEach(b=>b.classList.remove('active'));
+ if(button)button.classList.add('active');
+ const content=document.getElementById('content');
+ if(name==='Visão geral'){location.reload();return;}
+ content.innerHTML=`
+ <h1>${name}</h1>
+ <p class="subtitle">TI Controle · Administração</p>
+ <div class="section">
+ <h2>Módulo ${name}</h2>
+ <p style="color:#78869a;font-size:14px;line-height:1.7">
+ Esta área está preparada para desenvolvimento.
+ As funcionalidades, cadastros e regras deste módulo serão construídos nas próximas etapas.
+ </p>
+ </div>`;
+ document.getElementById('sidebar').classList.remove('open');
+}
+</script>
+</body>
+</html>
