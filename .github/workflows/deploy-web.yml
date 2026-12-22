@@ -1,5 +1,4 @@
-
-name: Publicar TI Controle Portal
+name: Publicar TI Controle Web
 
 on:
   push:
@@ -20,6 +19,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Job 1: prepara o artifact
   build:
     runs-on: ubuntu-latest
     steps:
@@ -29,8 +29,9 @@ jobs:
       - name: Preparar portal
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ti_controle_portal
+          path: ti_controle_web
 
+  # Job 2: faz o deploy
   deploy:
     needs: build
     runs-on: ubuntu-latest
