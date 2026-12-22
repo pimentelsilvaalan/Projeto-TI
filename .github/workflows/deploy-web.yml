@@ -6,7 +6,7 @@ on:
     branches:
       - main
     paths:
-      - 'ti_controle_portal/**'
+      - 'ti_controle_web/**'
       - '.github/workflows/deploy-web.yml'
   workflow_dispatch:
 
