@@ -79,7 +79,7 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
   <div class="status" id="status">Preencha os dados para iniciar.</div>
   <div class="small" id="gpsStats" style="margin-top:8px">Rastreamento: a aguardar início.</div>
   <div id="steps"></div>
-  <button id="action" type="button">Registrar saída da base</button>
+  <button id="action" type="button" disabled>Registrar saída da base</button>
   <div id="message" role="status"></div>
   <div id="mapa"></div>
 </section>
@@ -195,54 +195,4 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
   function initCadastrosAtalho(){
     cadBases = lerStorage(CAD_KEYS.bases, []);
     cadLojas = lerStorage(CAD_KEYS.lojas, []);
-    cadTecnicos = lerStorage(CAD_KEYS.tecnicos, []);
-
-    $("listaBasesDatalist").innerHTML = cadBases.map(function(b){
-      return '<option value="' + escaparHTML(b.nome) + '"></option>';
-    }).join("");
-
-    $("listaLojasDatalist").innerHTML = cadLojas.map(function(l){
-      return '<option value="' + escaparHTML(l.nome) + '"></option>';
-    }).join("");
-
-    if (!cadTecnicos.length) {
-      $("vinculoBox").style.display = "none";
-      return;
-    }
-
-    $("vinculoBox").style.display = "block";
-    $("tecnicoCadastro").innerHTML = '<option value="">Preenchimento manual</option>' + cadTecnicos.map(function(t){
-      return '<option value="' + escaparHTML(t.id) + '">' + escaparHTML(t.nome) + '</option>';
-    }).join("");
-
-    $("tecnicoCadastro").addEventListener("change", function(){
-      var id = $("tecnicoCadastro").value;
-      var tec = cadTecnicos.find(function(t){ return t.id === id; });
-      if (!tec) {
-        $("vinculoInfo").textContent = "";
-        return;
-      }
-      $("tecnico").value = tec.nome;
-      var baseObj = cadBases.find(function(b){ return b.id === tec.baseFixaId; });
-      if (baseObj) $("base").value = baseObj.nome;
-
-      var permitidas = (tec.lojasPermitidasIds || []).map(function(lid){
-        var l = cadLojas.find(function(x){ return x.id === lid; });
-        return l ? l.nome : null;
-      }).filter(Boolean);
-
-      $("listaLojasDatalist").innerHTML = (permitidas.length ? permitidas : cadLojas.map(function(l){ return l.nome; })).map(function(nome){
-        return '<option value="' + escaparHTML(nome) + '"></option>';
-      }).join("");
-
-      $("vinculoInfo").textContent =
-        "Base fixa: " + (baseObj ? baseObj.nome : "não definida") +
-        " • Lojas permitidas: " + (permitidas.length ? permitidas.join(", ") : "todas");
-      atualizarTela();
-    });
-  }
-
-  function initMapa(){
-    if (mapa || !window.L) return;
-    try {
-      mapa = L.map("mapa").setView([-23.52426, -46.57653], 15);
+    cad
