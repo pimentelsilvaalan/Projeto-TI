@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#123b66">
+<link rel="icon" href="data:,">
 <title>TI Controle</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
@@ -22,11 +23,11 @@ button:disabled{background:#aab4c0;cursor:not-allowed}
 .secondary{background:#526579}
 .outline{background:white;color:#123b66;border:1.5px solid #123b66}
 .status{background:#eaf1f8;padding:13px;border-radius:8px;color:#123b66;font-weight:bold}
-.step{padding:12px 0;border-bottom:1px solid #eee}
+.step{padding:10px 0;border-bottom:1px solid #eee}
 .step:last-child{border:0}
 .small{font-size:13px;color:#667085}
-#message{white-space:pre-wrap;margin-top:12px;font-size:14px}
-#mapa{height:290px;border-radius:10px;margin-top:10px;border:1px solid #ccd4df}
+#message{white-space:pre-wrap;margin-top:12px;font-size:14px;color:#123b66}
+#mapa{height:280px;border-radius:10px;margin-top:12px;border:1px solid #ccd4df;background:#e2e8f0}
 #assinaturaCanvas{width:100%;height:150px;border:1.5px dashed #9aa7b8;border-radius:8px;background:#fafbfd;touch-action:none}
 .row-btns{display:flex;gap:10px}
 .row-btns button{margin-top:8px}
@@ -37,7 +38,7 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
 <main>
 <header>
   <h1>TI Controle</h1>
-  <p>Monitoramento de deslocamentos e atendimentos às lojas (sem login — modo teste)</p>
+  <p>Monitoramento de deslocamentos e atendimentos às lojas (modo teste)</p>
 </header>
 
 <section class="card">
@@ -60,7 +61,7 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
   <div class="status" id="status">Preencha os dados para iniciar.</div>
   <div class="small" id="gpsStats" style="margin-top:8px">Rastreamento: aguardando início.</div>
   <div id="steps"></div>
-  <button id="action" type="button" onclick="registrarEtapa()">Registrar saída da base</button>
+  <button id="action" type="button">Registrar saída da base</button>
   <div id="message" role="status"></div>
   <div id="mapa"></div>
 </section>
@@ -80,16 +81,16 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
   <label for="assinaturaCanvas">Assinatura do técnico / responsável</label>
   <canvas id="assinaturaCanvas" width="600" height="150"></canvas>
   <div class="row-btns">
-    <button type="button" class="outline" onclick="limparAssinatura()">Limpar assinatura</button>
+    <button id="btnLimparAss" type="button" class="outline">Limpar assinatura</button>
   </div>
 
-  <button type="button" class="secondary" onclick="finalizar()">Finalizar, enviar trajeto, gerar PDF e CSV</button>
+  <button id="btnFinalizar" type="button" class="secondary" disabled>Finalizar, gerar PDF e CSV</button>
 </section>
 
 <section class="card">
   <h2>Histórico e exportação</h2>
   <p id="historico">Nenhum atendimento salvo neste aparelho.</p>
-  <button type="button" onclick="exportarCSV()">Exportar histórico CSV</button>
+  <button id="btnCSV" type="button">Exportar histórico CSV</button>
 </section>
 
 <footer>TI Controle Web</footer>
@@ -98,271 +99,442 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
 <script>
-const TELEMETRIA_CONFIG = {
-  endpoint: "",
-  intervaloMs: 4000
-};
+(function(){
+  var etapas = [
+    "Saída da Base",
+    "Chegada à Loja",
+    "Início do Atendimento",
+    "Final do Atendimento",
+    "Saída da Loja",
+    "Chegada à Base"
+  ];
+  var STORAGE_KEY = "ti_controle_registros_v3";
+  var viagem = null;
+  var etapaAtual = 0;
+  var concluidoEtapas = false;
+  var watchId = null;
+  var mapa = null;
+  var polyline = null;
+  var marcador = null;
+  var assinou = false;
+  var desenhando = false;
 
-const etapas = [
-  "Saída da Base",
-  "Chegada à Loja",
-  "Início do Atendimento",
-  "Final do Atendimento",
-  "Saída da Loja",
-  "Chegada à Base"
-];
+  function $(id){ return document.getElementById(id); }
+  function mostrar(msg){ if ($("message")) $("message").textContent = msg; }
 
-const LIVE_KEY = "ti_controle_live_viagem_v1";
-const STORAGE_KEY = "ti_controle_registros";
+  function lerStorage(chave, padrao){
+    try {
+      var raw = localStorage.getItem(chave);
+      return raw ? JSON.parse(raw) : padrao;
+    } catch (e) { return padrao; }
+  }
 
-let viagem = null;
-let etapaAtual = 0;
-let todasEtapasConcluidas = false;
-let watchId = null;
-let ultimoEnvio = 0;
-let mapa = null;
-let polyline = null;
-let marcadorAtual = null;
-let assinou = false;
-let desenhando = false;
+  function gravarStorage(chave, valor){
+    try { localStorage.setItem(chave, JSON.stringify(valor)); } catch (e) {}
+  }
 
-const $ = id => document.getElementById(id);
-function mostrar(msg){ $("message").textContent = msg; }
+  function deg2rad(d){ return d * Math.PI / 180; }
+  function distanciaMetros(a, b){
+    var R = 6371000;
+    var dLat = deg2rad(b.latitude - a.latitude);
+    var dLon = deg2rad(b.longitude - a.longitude);
+    var s1 = Math.sin(dLat / 2);
+    var s2 = Math.sin(dLon / 2);
+    var h = s1 * s1 + Math.cos(deg2rad(a.latitude)) * Math.cos(deg2rad(b.latitude)) * s2 * s2;
+    return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+  }
 
-// --- ASSINATURA ---
-function initAssinatura(){
-  const canvas = $("assinaturaCanvas");
-  const ctx = canvas.getContext("2d");
-  ctx.lineWidth = 2.5;
-  ctx.lineCap = "round";
-  ctx.strokeStyle = "#123b66";
+  function distanciaKm(trilha){
+    if (!trilha || trilha.length < 2) return 0;
+    var m = 0;
+    for (var i = 1; i < trilha.length; i++) m += distanciaMetros(trilha[i - 1], trilha[i]);
+    return m / 1000;
+  }
 
-  const pos = e => {
-    const r = canvas.getBoundingClientRect();
-    const src = e.touches ? e.touches[0] : e;
-    return {
-      x: (src.clientX - r.left) * (canvas.width / Math.max(r.width, 1)),
-      y: (src.clientY - r.top) * (canvas.height / Math.max(r.height, 1))
-    };
-  };
+  function initMapa(){
+    if (mapa || !window.L) return;
+    try {
+      mapa = L.map("mapa").setView([-23.52426, -46.57653], 15);
+      L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+        maxZoom: 19,
+        attribution: "Esri"
+      }).addTo(mapa);
+      polyline = L.polyline([], { color: "#38bdf8", weight: 4 }).addTo(mapa);
+    } catch (e) {}
+  }
 
-  const start = e => {
-    e.preventDefault();
-    desenhando = true;
-    assinou = true;
-    const p = pos(e);
-    ctx.beginPath();
-    ctx.moveTo(p.x, p.y);
-  };
-
-  const move = e => {
-    if (!desenhando) return;
-    e.preventDefault();
-    const p = pos(e);
-    ctx.lineTo(p.x, p.y);
-    ctx.stroke();
-  };
-
-  const end = () => { desenhando = false; };
-
-  canvas.onmousedown = start;
-  canvas.onmousemove = move;
-  window.addEventListener("mouseup", end);
-  canvas.ontouchstart = start;
-  canvas.ontouchmove = move;
-  window.addEventListener("touchend", end);
-}
-
-function limparAssinatura(){
-  const canvas = $("assinaturaCanvas");
-  canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
-  assinou = false;
-}
-
-// --- MAPA SATÉLITE ---
-function initMapa(){
-  if (mapa || !window.L) return;
-  mapa = L.map("mapa").setView([-23.52426, -46.57653], 16);
-  L.tileLayer(
-    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-    { maxZoom: 19, attribution: "Tiles &copy; Esri" }
-  ).addTo(mapa);
-  polyline = L.polyline([], { color: "#38bdf8", weight: 4 }).addTo(mapa);
-}
-
-function atualizarMapaTrilha(){
-  if (!mapa || !viagem) return;
-  const coords = viagem.trilha.map(p => [p.latitude, p.longitude]);
-  polyline.setLatLngs(coords);
-  if (coords.length) {
-    const ultimo = coords[coords.length - 1];
-    if (!marcadorAtual) {
-      marcadorAtual = L.circleMarker(ultimo, { radius: 8, color: "#123b66", fillOpacity: 0.9 }).addTo(mapa);
-    } else {
-      marcadorAtual.setLatLng(ultimo);
-    }
+  function atualizarMapa(){
+    if (!mapa || !viagem || !viagem.trilha.length) return;
+    var pts = viagem.trilha.map(function(p){ return [p.latitude, p.longitude]; });
+    polyline.setLatLngs(pts);
+    var ultimo = pts[pts.length - 1];
+    if (!marcador) marcador = L.circleMarker(ultimo, { radius: 8, color: "#123b66", fillOpacity: 0.9 }).addTo(mapa);
+    else marcador.setLatLng(ultimo);
     mapa.setView(ultimo, Math.max(mapa.getZoom(), 15));
   }
-}
 
-function distanciaMetros(a, b){
-  const R = 6371000;
-  const toRad = d => d * Math.PI / 180;
-  const dLat = toRad(b.latitude - a.latitude);
-  const dLon = toRad(b.longitude - a.longitude);
-  const h = Math.sin(dLat/2)**2 + Math.cos(toRad(a.latitude)) * Math.cos(toRad(b.latitude)) * Math.sin(dLon/2)**2;
-  return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
-}
+  function initAssinatura(){
+    var c = $("assinaturaCanvas");
+    if (!c) return;
+    var ctx = c.getContext("2d");
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#123b66";
 
-function distanciaTotalKm(trilha){
-  if (!trilha || trilha.length < 2) return 0;
-  let metros = 0;
-  for (let i = 1; i < trilha.length; i++) metros += distanciaMetros(trilha[i-1], trilha[i]);
-  return metros / 1000;
-}
-
-// --- GPS CONTÍNUO ---
-function obterGPS(){
-  return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) return reject(new Error("Navegador sem suporte a GPS."));
-    navigator.geolocation.getCurrentPosition(
-      pos => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude, precisao: pos.coords.accuracy }),
-      err => reject(new Error(err.code === 1 ? "Permita o acesso ao GPS." : "Falha ao obter GPS.")),
-      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }
-    );
-  });
-}
-
-function iniciarRastreamentoContinuo(){
-  if (watchId !== null || !navigator.geolocation) return;
-  watchId = navigator.geolocation.watchPosition(
-    pos => {
-      if (!viagem || viagem.status === "finalizado") return;
-      const ponto = {
-        timestamp: new Date().toISOString(),
-        dataHora: new Date().toLocaleString("pt-BR"),
-        latitude: pos.coords.latitude,
-        longitude: pos.coords.longitude,
-        precisao: pos.coords.accuracy,
-        etapaAtual: todasEtapasConcluidas ? "Aguardando finalização" : etapas[etapaAtual]
+    function ponto(e){
+      var r = c.getBoundingClientRect();
+      var s = e.touches ? e.touches[0] : e;
+      return {
+        x: (s.clientX - r.left) * (c.width / Math.max(r.width, 1)),
+        y: (s.clientY - r.top) * (c.height / Math.max(r.height, 1))
       };
-      const ant = viagem.trilha[viagem.trilha.length - 1];
-      if (!ant || distanciaMetros(ant, ponto) >= 8) {
-        viagem.trilha.push(ponto);
-        viagem.posicaoAtual = ponto;
-        salvarLiveLocal();
-        atualizarMapaTrilha();
-        publicarTempoReal("movimento");
-      }
-      $("gpsStats").textContent =
-        `Rastreamento ativo • ${viagem.trilha.length} pontos • ${distanciaTotalKm(viagem.trilha).toFixed(2)} km`;
-    },
-    err => { $("gpsStats").textContent = "Aviso GPS: " + err.message; },
-    { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 }
-  );
-}
-
-function pararRastreamentoContinuo(){
-  if (watchId !== null && navigator.geolocation) {
-    navigator.geolocation.clearWatch(watchId);
-    watchId = null;
-  }
-}
-
-function salvarLiveLocal(){
-  try { localStorage.setItem(LIVE_KEY, JSON.stringify({ viagem, etapaAtual, todasEtapasConcluidas })); } catch (_) {}
-}
-
-function restaurarViagemAtiva(){
-  let raw = null;
-  try { raw = localStorage.getItem(LIVE_KEY); } catch (_) {}
-  if (!raw || viagem) return;
-  try {
-    const d = JSON.parse(raw);
-    if (d?.viagem?.status === "em_andamento") {
-      viagem = d.viagem;
-      etapaAtual = d.etapaAtual || 0;
-      todasEtapasConcluidas = Boolean(d.todasEtapasConcluidas);
-      $("tecnico").value = viagem.tecnico;
-      $("ticket").value = viagem.ticket;
-      $("base").value = viagem.base;
-      $("loja").value = viagem.loja;
-      atualizarMapaTrilha();
-      iniciarRastreamentoContinuo();
     }
-  } catch (_) {}
-}
 
-async function publicarTempoReal(motivo, forcar = false, extra = {}){
-  if (!viagem) return;
-  const agora = Date.now();
-  if (!forcar && agora - ultimoEnvio < TELEMETRIA_CONFIG.intervaloMs) return;
-  ultimoEnvio = agora;
+    function down(e){ e.preventDefault(); desenhando = true; assinou = true; var p = ponto(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); }
+    function move(e){ if (!desenhando) return; e.preventDefault(); var p = ponto(e); ctx.lineTo(p.x, p.y); ctx.stroke(); }
+    function up(){ desenhando = false; }
 
-  const payload = {
-    id: viagem.id,
-    ticket: viagem.ticket,
-    tecnico: viagem.tecnico,
-    base: viagem.base,
-    loja: viagem.loja,
-    status: viagem.status,
-    etapaAtual: todasEtapasConcluidas ? "Aguardando finalização" : etapas[etapaAtual],
-    motivo,
-    distanciaKm: Number(distanciaTotalKm(viagem.trilha).toFixed(3)),
-    posicaoAtual: viagem.posicaoAtual || null,
-    eventos: viagem.eventos,
-    trilha: viagem.trilha,
-    atualizadoEm: new Date().toISOString(),
-    ...extra
-  };
-
-  if ("BroadcastChannel" in window) {
-    const bc = new BroadcastChannel("ti_controle_live");
-    bc.postMessage(payload);
-    bc.close();
+    c.onmousedown = down;
+    c.onmousemove = move;
+    window.addEventListener("mouseup", up);
+    c.ontouchstart = down;
+    c.ontouchmove = move;
+    window.addEventListener("touchend", up);
   }
 
-  if (TELEMETRIA_CONFIG.endpoint) {
-    try {
-      await fetch(TELEMETRIA_CONFIG.endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-    } catch (_) {}
+  function limparAssinatura(){
+    var c = $("assinaturaCanvas");
+    if (!c) return;
+    c.getContext("2d").clearRect(0, 0, c.width, c.height);
+    assinou = false;
   }
-}
 
-function atualizarTela(){
-  if (!viagem) {
-    $("status").textContent = "Preencha os dados para iniciar.";
-    $("action").textContent = "Registrar saída da base";
-    $("action").disabled = (
-      !$("tecnico").value.trim() ||
-      !/^\d{16}$/.test($("ticket").value) ||
-      !$("base").value.trim() ||
-      !$("loja").value.trim()
+  function camposValidos(){
+    var ticket = ($("ticket").value || "").replace(/\D/g, "");
+    return Boolean(
+      ($("tecnico").value || "").trim() &&
+      /^\d{16}$/.test(ticket) &&
+      ($("base").value || "").trim() &&
+      ($("loja").value || "").trim()
     );
-  } else if (todasEtapasConcluidas) {
-    $("status").textContent = "6 etapas concluídas (Chegada à Base registrada) — preencha o resultado e finalize.";
-    $("action").textContent = "Etapas concluídas";
-    $("action").disabled = true;
-  } else {
-    $("status").textContent = "Atendimento em andamento — " + etapas[etapaAtual];
-    $("action").textContent = "Registrar " + etapas[etapaAtual];
-    $("action").disabled = false;
   }
 
-  $("steps").innerHTML = etapas.map((nome, i) => {
-    const feito = viagem && viagem.eventos[i];
-    return `<div class="step">${feito ? "✅" : "⬜"} ${nome}
-      ${feito ? `<div class="small">${feito.dataHora}</div>` : ""}</div>`;
-  }).join("");
-}
+  function atualizarTela(){
+    var ok = camposValidos();
+    if (!viagem) {
+      $("status").textContent = ok ? "Pronto para iniciar — clique em Registrar saída da base." : "Preencha os dados para iniciar.";
+      $("action").textContent = "Registrar saída da base";
+      $("action").disabled = !ok;
+      $("btnFinalizar").disabled = true;
+    } else if (concluidoEtapas) {
+      $("status").textContent = "6 etapas concluídas — preencha Resultado e clique em Finalizar.";
+      $("action").textContent = "Etapas concluídas";
+      $("action").disabled = true;
+      $("btnFinalizar").disabled = false;
+    } else {
+      $("status").textContent = "Em andamento — " + etapas[etapaAtual];
+      $("action").textContent = "Registrar " + etapas[etapaAtual];
+      $("action").disabled = false;
+      $("btnFinalizar").disabled = true;
+    }
 
-async function registrarEtapa(){
-  mostrar("Obtendo localização GPS. Aguarde...");
+    $("steps").innerHTML = etapas.map(function(nome, i){
+      var ev = viagem && viagem.eventos[i];
+      return '<div class="step">' + (ev ? "✅ " : "⬜ ") + nome + (ev ? '<div class="small">' + ev.dataHora + '</div>' : '') + '</div>';
+    }).join("");
+  }
 
-  if (!viagem) {
-    if (!$("tecnico").value.trim() || !/^\d{16}$/.test($("ticket").value) || !$("base").value.trim() \vert{}\vert{} !$("loja").value.trim()) {
-      mostrar("Preencha todos os campos. O
+  function obterGPS(){
+    return new Promise(function(resolve, reject){
+      if (!navigator.geolocation) return reject(new Error("Navegador sem suporte a GPS."));
+      navigator.geolocation.getCurrentPosition(
+        function(pos){ resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude, precisao: pos.coords.accuracy }); },
+        function(err){ reject(new Error(err.code === 1 ? "Permissão de GPS negada no navegador." : "Falha ao obter GPS.")); },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+      );
+    });
+  }
+
+  function iniciarWatch(){
+    if (watchId !== null || !navigator.geolocation) return;
+    watchId = navigator.geolocation.watchPosition(
+      function(pos){
+        if (!viagem || concluidoEtapas) return;
+        var pt = {
+          dataHora: new Date().toLocaleString("pt-BR"),
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          precisao: pos.coords.accuracy
+        };
+        var ant = viagem.trilha[viagem.trilha.length - 1];
+        if (!ant || distanciaMetros(ant, pt) >= 8) {
+          viagem.trilha.push(pt);
+          atualizarMapa();
+        }
+        $("gpsStats").textContent = "Rastreamento ativo • " + viagem.trilha.length + " pontos • " + distanciaKm(viagem.trilha).toFixed(2) + " km";
+      },
+      function(){},
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
+    );
+  }
+
+  function pararWatch(){
+    if (watchId !== null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(watchId);
+      watchId = null;
+    }
+  }
+
+  function registrarEtapa(){
+    if (!viagem && !camposValidos()) {
+      mostrar("Preencha todos os campos (ticket com exatamente 16 dígitos).");
+      return;
+    }
+    $("action").disabled = true;
+    mostrar("Obtendo localização GPS...");
+
+    obterGPS().then(function(gps){
+      if (!viagem) {
+        viagem = {
+          tecnico: $("tecnico").value.trim(),
+          ticket: $("ticket").value.replace(/\D/g, ""),
+          base: $("base").value.trim(),
+          loja: $("loja").value.trim(),
+          eventos: [],
+          trilha: []
+        };
+        etapaAtual = 0;
+        concluidoEtapas = false;
+      }
+
+      var ev = {
+        etapa: etapas[etapaAtual],
+        dataHora: new Date().toLocaleString("pt-BR"),
+        latitude: gps.latitude,
+        longitude: gps.longitude,
+        precisao: gps.precisao
+      };
+
+      viagem.eventos[etapaAtual] = ev;
+      viagem.trilha.push(ev);
+      iniciarWatch();
+      atualizarMapa();
+
+      if (etapaAtual < etapas.length - 1) {
+        etapaAtual++;
+        mostrar("Etapa registrada: " + ev.etapa);
+      } else {
+        concluidoEtapas = true;
+        mostrar("Chegada à Base registrada. Preencha Resultado e clique em Finalizar.");
+      }
+    }).catch(function(e){
+      mostrar(e.message);
+    }).finally(function(){
+      atualizarTela();
+    });
+  }
+
+  function gerarImagemTrajeto(trilha){
+    var canvas = document.createElement("canvas");
+    canvas.width = 960;
+    canvas.height = 460;
+    var ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    if (!trilha || !trilha.length) return Promise.resolve(canvas.toDataURL("image/png"));
+
+    var lats = trilha.map(function(p){ return p.latitude; });
+    var lons = trilha.map(function(p){ return p.longitude; });
+    var minLat = Math.min.apply(null, lats) - 0.0015;
+    var maxLat = Math.max.apply(null, lats) + 0.0015;
+    var minLon = Math.min.apply(null, lons) - 0.0015;
+    var maxLon = Math.max.apply(null, lons) + 0.0015;
+
+    var z = 16;
+    var scale = 256 * Math.pow(2, z);
+    function proj(lat, lon){
+      var x = (lon + 180) / 360 * scale;
+      var s = Math.sin(deg2rad(lat));
+      var y = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * scale;
+      return { x: x, y: y };
+    }
+
+    var p0 = proj(maxLat, minLon);
+    var p1 = proj(minLat, maxLon);
+    var cx = (p0.x + p1.x) / 2;
+    var cy = (p0.y + p1.y) / 2;
+    var k = Math.min((canvas.width - 60) / Math.max(p1.x - p0.x, 1), (canvas.height - 60) / Math.max(p1.y - p0.y, 1));
+    function toXY(lat, lon){
+      var pr = proj(lat, lon);
+      return { x: canvas.width / 2 + (pr.x - cx) * k, y: canvas.height / 2 + (pr.y - cy) * k };
+    }
+
+    var tx0 = Math.floor(p0.x / 256), tx1 = Math.floor(p1.x / 256);
+    var ty0 = Math.floor(p0.y / 256), ty1 = Math.floor(p1.y / 256);
+    var okTiles = 0;
+    var jobs = [];
+
+    for (var tx = tx0; tx <= tx1; tx++) {
+      for (var ty = ty0; ty <= ty1; ty++) {
+        (function(xTile, yTile){
+          var url = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/" + z + "/" + yTile + "/" + xTile;
+          jobs.push(
+            fetch(url, { mode: "cors" })
+              .then(function(r){ return r.ok ? r.blob() : Promise.reject(); })
+              .then(function(b){
+                return new Promise(function(res, rej){
+                  var u = URL.createObjectURL(b);
+                  var img = new Image();
+                  img.onload = function(){ URL.revokeObjectURL(u); res(img); };
+                  img.onerror = function(){ URL.revokeObjectURL(u); rej(); };
+                  img.src = u;
+                });
+              })
+              .then(function(img){
+                var dx = canvas.width / 2 + (xTile * 256 - cx) * k;
+                var dy = canvas.height / 2 + (yTile * 256 - cy) * k;
+                ctx.drawImage(img, dx, dy, 256 * k + 0.6, 256 * k + 0.6);
+                okTiles++;
+              })
+              .catch(function(){})
+          );
+        })(tx, ty);
+      }
+    }
+
+    return Promise.all(jobs).then(function(){
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      trilha.forEach(function(p, i){
+        var xy = toXY(p.latitude, p.longitude);
+        if (i === 0) ctx.moveTo(xy.x, xy.y);
+        else ctx.lineTo(xy.x, xy.y);
+      });
+      ctx.stroke();
+
+      if (!okTiles) {
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "14px Arial";
+        ctx.fillText("Satélite indisponível no momento — exibindo rota GPS", 16, canvas.height - 16);
+      }
+      return canvas.toDataURL("image/png");
+    });
+  }
+
+  function exportarCSV(listaCustom){
+    var registros = listaCustom || lerStorage(STORAGE_KEY, []);
+    if (!registros.length) { mostrar("Não há atendimentos salvos."); return; }
+
+    var cab = ["Tecnico","Ticket","Base","Loja","DistanciaKm","Resultado","Observacao","FinalizadoEm"];
+    var linhas = registros.map(function(r){
+      return [r.tecnico, r.ticket, r.base, r.loja, distanciaKm(r.trilha).toFixed(2), r.resultado, r.observacao, r.finalizadoEm];
+    });
+    function esc(v){ return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"'; }
+    var csv = "\uFEFF" + [cab].concat(linhas).map(function(l){ return l.map(esc).join(";"); }).join("\r\n");
+
+    var blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "TI_Controle_Historico.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function gerarPDF(reg, imgData){
+    if (!window.jspdf || !window.jspdf.jsPDF) return;
+    var doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4" });
+    doc.setFillColor(18, 59, 102);
+    doc.rect(0, 0, 210, 22, "F");
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(15);
+    doc.text("TI CONTROLE — RELATÓRIO DE ATENDIMENTO", 14, 14);
+
+    doc.setTextColor(32, 43, 56);
+    doc.setFontSize(10.5);
+    var y = 32;
+    doc.text("Técnico: " + reg.tecnico + " | Ticket: " + reg.ticket, 14, y); y += 6;
+    doc.text("Base: " + reg.base + " | Loja: " + reg.loja, 14, y); y += 6;
+    doc.text("Resultado: " + reg.resultado + " | Distância: " + distanciaKm(reg.trilha).toFixed(2) + " km", 14, y); y += 6;
+    doc.text("Finalizado em: " + reg.finalizadoEm, 14, y); y += 8;
+
+    if (reg.observacao) {
+      var obs = doc.splitTextToSize("Observação: " + reg.observacao, 182);
+      doc.text(obs, 14, y); y += obs.length * 5 + 4;
+    }
+
+    reg.eventos.forEach(function(ev, i){
+      doc.text((i + 1) + ". " + ev.etapa + " - " + ev.dataHora + " (" + ev.latitude.toFixed(5) + ", " + ev.longitude.toFixed(5) + ")", 14, y);
+      y += 5;
+    });
+
+    y += 4;
+    if (imgData) { doc.addImage(imgData, "PNG", 14, y, 182, 82); y += 90; }
+    if (reg.assinaturaDataUrl) { doc.addImage(reg.assinaturaDataUrl, "PNG", 14, y, 80, 25); }
+    doc.line(14, y + 30, 110, y + 30);
+    doc.text(reg.tecnico + " — Assinatura", 14, y + 35);
+    doc.save("TI_Controle_" + reg.ticket + ".pdf");
+  }
+
+  function finalizar(){
+    if (!viagem || !concluidoEtapas) { mostrar("Conclua as 6 etapas primeiro."); return; }
+    if (!$("resultado").value) { mostrar("Selecione o resultado."); return; }
+
+    pararWatch();
+    var reg = {
+      tecnico: viagem.tecnico,
+      ticket: viagem.ticket,
+      base: viagem.base,
+      loja: viagem.loja,
+      eventos: viagem.eventos,
+      trilha: viagem.trilha,
+      resultado: $("resultado").value,
+      observacao: ($("observacao").value || "").trim(),
+      assinaturaDataUrl: assinou ? $("assinaturaCanvas").toDataURL("image/png") : "",
+      finalizadoEm: new Date().toLocaleString("pt-BR")
+    };
+
+    var lista = lerStorage(STORAGE_KEY, []);
+    lista.push(reg);
+    gravarStorage(STORAGE_KEY, lista);
+
+    exportarCSV(lista);
+    gerarImagemTrajeto(reg.trilha).then(function(img){
+      gerarPDF(reg, img);
+    });
+
+    viagem = null;
+    etapaAtual = 0;
+    concluidoEtapas = false;
+    if (polyline) polyline.setLatLngs([]);
+    limparAssinatura();
+    $("gpsStats").textContent = "Rastreamento: finalizado.";
+    ["tecnico","ticket","base","loja","resultado","observacao"].forEach(function(id){ $(id).value = ""; });
+    atualizarHistorico();
+    atualizarTela();
+    mostrar("Atendimento salvo, CSV e PDF gerados.");
+  }
+
+  function atualizarHistorico(){
+    var lista = lerStorage(STORAGE_KEY, []);
+    $("historico").textContent = lista.length ? lista.length + " atendimento(s) salvo(s) neste aparelho." : "Nenhum atendimento salvo neste aparelho.";
+  }
+
+  ["tecnico","ticket","base","loja"].forEach(function(id){
+    $(id).addEventListener("input", atualizarTela);
+  });
+  $("action").addEventListener("click", registrarEtapa);
+  $("btnLimparAss").addEventListener("click", limparAssinatura);
+  $("btnFinalizar").addEventListener("click", finalizar);
+  $("btnCSV").addEventListener("click", function(){ exportarCSV(); });
+
+  initAssinatura();
+  initMapa();
+  atualizarHistorico();
+  atualizarTela();
+})();
+</script>
+</body>
+</html>
