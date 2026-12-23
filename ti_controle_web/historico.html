@@ -17,10 +17,9 @@ header p{margin:4px 0 0;font-size:13px;opacity:.92}
 .btn{display:inline-block;text-decoration:none;border:0;border-radius:8px;padding:11px 14px;font-size:14px;font-weight:bold;cursor:pointer;background:#123b66;color:#fff}
 .btn.secondary{background:#526579}
 .btn.outline{background:#fff;color:#123b66;border:1.5px solid #123b66}
-.btn.danger{background:#b91c1c}
 .card{background:#fff;padding:18px;border-radius:12px;margin-bottom:15px;box-shadow:0 2px 8px #0001}
 h2{margin:0 0 12px;font-size:18px;color:#123b66}
-input{width:100%;padding:12px;border:1px solid #ccd4df;border-radius:8px;font-size:15px;margin-bottom:12px}
+input{width:100%;padding:12px;border:1px solid #ccd4df;border-radius:8px;font-size:15px;margin-bottom:10px}
 .lista{display:grid;gap:10px}
 .item{border:1px solid #dce3ec;border-radius:10px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:12px;cursor:pointer;background:#fafbfd}
 .item:hover,.item.ativo{border-color:#123b66;background:#eaf1f8}
@@ -51,6 +50,7 @@ input{width:100%;padding:12px;border:1px solid #ccd4df;border-radius:8px;font-si
   <section class="card">
     <h2>Chamados salvos</h2>
     <input id="busca" type="search" placeholder="Filtrar por ticket, técnico, base ou loja...">
+    <div id="resumoLista" class="small" style="margin-bottom:8px"></div>
     <div id="lista" class="lista"></div>
   </section>
 
@@ -64,7 +64,6 @@ input{width:100%;padding:12px;border:1px solid #ccd4df;border-radius:8px;font-si
     <div class="acoes">
       <button id="btnPdf" class="btn" type="button">Baixar PDF deste chamado</button>
       <button id="btnCsv" class="btn secondary" type="button">Exportar CSV geral</button>
-      <button id="btnExcluir" class="btn danger" type="button">Excluir chamado</button>
     </div>
   </section>
 </main>
@@ -74,6 +73,7 @@ input{width:100%;padding:12px;border:1px solid #ccd4df;border-radius:8px;font-si
 <script>
 (function(){
   var STORAGE_KEY = "ti_controle_registros_v3";
+  var LIMITE_INICIAL = 5;
   var coresEtapas = ["#16a34a","#0284c7","#7c3aed","#d97706","#db2777","#dc2626"];
   var registros = [];
   var selecionadoIdx = -1;
@@ -110,25 +110,43 @@ input{width:100%;padding:12px;border:1px solid #ccd4df;border-radius:8px;font-si
     } catch (e) { registros = []; }
   }
 
-  function salvarRegistros(){
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(registros)); } catch (e) {}
-  }
-
   function renderLista(){
-    var termo = ($("busca").value || "").trim().toLowerCase();
-    var filtrados = registros.map(function(r, idx){ return { r: r, idx: idx }; }).filter(function(item){
+    var termoBruto = ($("busca").value || "").trim();
+    var termo = termoBruto.toLowerCase();
+
+    var baseLista = registros.map(function(r, idx){ return { r: r, idx: idx }; });
+    baseLista.reverse();
+
+    var filtrados = baseLista.filter(function(item){
       if (!termo) return true;
       var r = item.r;
-      return [r.ticket, r.tecnico, r.base, r.loja, r.resultado].join(" ").toLowerCase().indexOf(termo) !== -1;
+      return [r.ticket, r.tecnico, r.base, r.loja, r.resultado]
+        .join(" ")
+        .toLowerCase()
+        .indexOf(termo) !== -1;
     });
 
-    if (!filtrados.length) {
+    var exibidos = termo ? filtrados : filtrados.slice(0, LIMITE_INICIAL);
+
+    if (!termo && registros.length > LIMITE_INICIAL) {
+      $("resumoLista").textContent =
+        "Exibindo os " + exibidos.length + " últimos chamados de " + registros.length +
+        ". Use a barra de pesquisa para puxar os demais.";
+    } else if (termo) {
+      $("resumoLista").textContent =
+        filtrados.length + " chamado(s) encontrado(s) para \"" + termoBruto + "\".";
+    } else {
+      $("resumoLista").textContent =
+        registros.length ? "Exibindo " + exibidos.length + " chamado(s)." : "";
+    }
+
+    if (!exibidos.length) {
       $("lista").innerHTML = '<div class="small">Nenhum chamado encontrado.</div>';
       $("detalheCard").style.display = "none";
       return;
     }
 
-    $("lista").innerHTML = filtrados.map(function(item){
+    $("lista").innerHTML = exibidos.map(function(item){
       var r = item.r;
       var ativo = item.idx === selecionadoIdx ? "ativo" : "";
       return (
@@ -279,18 +297,10 @@ input{width:100%;padding:12px;border:1px solid #ccd4df;border-radius:8px;font-si
   $("busca").addEventListener("input", renderLista);
   $("btnCsv").addEventListener("click", exportarCSV);
   $("btnPdf").addEventListener("click", gerarPDFSelecionado);
-  $("btnExcluir").addEventListener("click", function(){
-    if (selecionadoIdx < 0) return;
-    registros.splice(selecionadoIdx, 1);
-    salvarRegistros();
-    selecionadoIdx = registros.length ? 0 : -1;
-    renderLista();
-    if (selecionadoIdx >= 0) abrirDetalhe(selecionadoIdx);
-  });
 
   carregarRegistros();
   renderLista();
-  if (registros.length) abrirDetalhe(0);
+  if (registros.length) abrirDetalhe(registros.length - 1);
 })();
 </script>
 </body>
