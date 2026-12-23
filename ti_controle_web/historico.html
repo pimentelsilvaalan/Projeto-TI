@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123b66">
+<link rel="icon" href="data:,">
+<title>TI Controle — Histórico de Chamados</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:16px;font-family:Arial,sans-serif;background:#f1f4f8;color:#202b38}
+main{max-width:860px;margin:auto}
+header{background:#123b66;color:#fff;padding:20px;border-radius:14px;margin-bottom:16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+header h1{margin:0;font-size:22px}
+header p{margin:4px 0 0;font-size:13px;opacity:.92}
+.btn{display:inline-block;text-decoration:none;border:0;border-radius:8px;padding:11px 14px;font-size:14px;font-weight:bold;cursor:pointer;background:#123b66;color:#fff}
+.btn.secondary{background:#526579}
+.btn.outline{background:#fff;color:#123b66;border:1.5px solid #123b66}
+.btn.danger{background:#b91c1c}
+.card{background:#fff;padding:18px;border-radius:12px;margin-bottom:15px;box-shadow:0 2px 8px #0001}
+h2{margin:0 0 12px;font-size:18px;color:#123b66}
+input{width:100%;padding:12px;border:1px solid #ccd4df;border-radius:8px;font-size:15px;margin-bottom:12px}
+.lista{display:grid;gap:10px}
+.item{border:1px solid #dce3ec;border-radius:10px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:12px;cursor:pointer;background:#fafbfd}
+.item:hover,.item.ativo{border-color:#123b66;background:#eaf1f8}
+.small{font-size:13px;color:#667085}
+.grid-info{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:14px}
+.box{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px}
+.box strong{display:block;font-size:12px;color:#475569;margin-bottom:3px}
+#mapaDetalhe{height:340px;border-radius:10px;border:1px solid #ccd4df;background:#e8eef2;margin:12px 0}
+.etapa-row{padding:8px 0;border-bottom:1px solid #eef2f6;font-size:14px}
+.etapa-row:last-child{border:0}
+.acoes{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.flag-marker{display:inline-flex;align-items:center;gap:4px;transform:translate(-4px,-26px);white-space:nowrap}
+.flag-pole{width:3px;height:26px;background:#111827;border-radius:2px;box-shadow:0 0 0 1px #fff}
+.flag-cloth{background:var(--flag-color,#123b66);color:#fff;font-size:11px;font-weight:700;padding:3px 7px;border-radius:0 6px 6px 0;border:1.5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.assinatura-img{max-width:260px;border:1px solid #cbd5e1;border-radius:8px;background:#fafbfd;padding:6px}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Histórico de Chamados</h1>
+      <p>Selecione um atendimento para abrir o mapa, bandeiras, etapas e assinatura</p>
+    </div>
+    <a class="btn outline" href="./index.html">Voltar ao registro</a>
+  </header>
+
+  <section class="card">
+    <h2>Chamados salvos</h2>
+    <input id="busca" type="search" placeholder="Filtrar por ticket, técnico, base ou loja...">
+    <div id="lista" class="lista"></div>
+  </section>
+
+  <section class="card" id="detalheCard" style="display:none">
+    <h2>Detalhes do chamado</h2>
+    <div id="infoGrid" class="grid-info"></div>
+    <div id="observacaoBox" class="box" style="margin-bottom:12px"></div>
+    <div id="mapaDetalhe"></div>
+    <div id="etapasBox"></div>
+    <div id="assinaturaBox" style="margin-top:12px"></div>
+    <div class="acoes">
+      <button id="btnPdf" class="btn" type="button">Baixar PDF deste chamado</button>
+      <button id="btnCsv" class="btn secondary" type="button">Exportar CSV geral</button>
+      <button id="btnExcluir" class="btn danger" type="button">Excluir chamado</button>
+    </div>
+  </section>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script>
+(function(){
+  var STORAGE_KEY = "ti_controle_registros_v3";
+  var coresEtapas = ["#16a34a","#0284c7","#7c3aed","#d97706","#db2777","#dc2626"];
+  var registros = [];
+  var selecionadoIdx = -1;
+  var mapa = null;
+  var camadaRota = null;
+
+  function $(id){ return document.getElementById(id); }
+  function esc(s){
+    return String(s || "").replace(/[&<>"']/g, function(ch){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch];
+    });
+  }
+  function deg2rad(d){ return d * Math.PI / 180; }
+  function distanciaMetros(a, b){
+    var R = 6371000;
+    var dLat = deg2rad(b.latitude - a.latitude);
+    var dLon = deg2rad(b.longitude - a.longitude);
+    var s1 = Math.sin(dLat / 2), s2 = Math.sin(dLon / 2);
+    var h = s1*s1 + Math.cos(deg2rad(a.latitude))*Math.cos(deg2rad(b.latitude))*s2*s2;
+    return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+  }
+  function distanciaKm(trilha){
+    if (!trilha || trilha.length < 2) return 0;
+    var m = 0;
+    for (var i = 1; i < trilha.length; i++) m += distanciaMetros(trilha[i-1], trilha[i]);
+    return m / 1000;
+  }
+
+  function carregarRegistros(){
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("ti_controle_registros_v2") || "[]";
+      registros = JSON.parse(raw);
+      if (!Array.isArray(registros)) registros = [];
+    } catch (e) { registros = []; }
+  }
+
+  function salvarRegistros(){
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(registros)); } catch (e) {}
+  }
+
+  function renderLista(){
+    var termo = ($("busca").value || "").trim().toLowerCase();
+    var filtrados = registros.map(function(r, idx){ return { r: r, idx: idx }; }).filter(function(item){
+      if (!termo) return true;
+      var r = item.r;
+      return [r.ticket, r.tecnico, r.base, r.loja, r.resultado].join(" ").toLowerCase().indexOf(termo) !== -1;
+    });
+
+    if (!filtrados.length) {
+      $("lista").innerHTML = '<div class="small">Nenhum chamado encontrado.</div>';
+      $("detalheCard").style.display = "none";
+      return;
+    }
+
+    $("lista").innerHTML = filtrados.map(function(item){
+      var r = item.r;
+      var ativo = item.idx === selecionadoIdx ? "ativo" : "";
+      return (
+        '<div class="item ' + ativo + '" data-idx="' + item.idx + '">' +
+          '<div>' +
+            '<strong>Ticket ' + esc(r.ticket) + '</strong> — ' + esc(r.tecnico) +
+            '<div class="small">' + esc(r.base) + ' → ' + esc(r.loja) + ' • ' + esc(r.resultado || "-") + '</div>' +
+          '</div>' +
+          '<div class="small">' + esc(r.finalizadoEm || "") + '</div>' +
+        '</div>'
+      );
+    }).join("");
+
+    Array.prototype.forEach.call($("lista").querySelectorAll(".item"), function(el){
+      el.addEventListener("click", function(){
+        abrirDetalhe(Number(el.getAttribute("data-idx")));
+      });
+    });
+  }
+
+  function initMapaDetalhe(){
+    if (mapa || !window.L) return;
+    mapa = L.map("mapaDetalhe").setView([-23.52426, -46.57653], 15);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap"
+    }).addTo(mapa);
+    camadaRota = L.layerGroup().addTo(mapa);
+  }
+
+  function desenharMapaRegistro(reg){
+    initMapaDetalhe();
+    if (!mapa || !camadaRota) return;
+    camadaRota.clearLayers();
+
+    var trilha = reg.trilha || [];
+    var eventos = reg.eventos || [];
+    var pts = trilha.map(function(p){ return [p.latitude, p.longitude]; });
+
+    if (pts.length) {
+      L.polyline(pts, { color: "#dc2626", weight: 4 }).addTo(camadaRota);
+    }
+
+    var bounds = [];
+    eventos.forEach(function(ev, i){
+      if (!ev) return;
+      var cor = coresEtapas[i % coresEtapas.length];
+      var icon = L.divIcon({
+        className: "",
+        iconSize: [0, 0],
+        iconAnchor: [0, 0],
+        html: '<div class="flag-marker" style="--flag-color:' + cor + '"><div class="flag-pole"></div><div class="flag-cloth">' + (i+1) + '. ' + esc(ev.etapa) + '</div></div>'
+      });
+      L.marker([ev.latitude, ev.longitude], { icon: icon }).bindTooltip((i+1) + ". " + ev.etapa + " — " + ev.dataHora).addTo(camadaRota);
+      bounds.push([ev.latitude, ev.longitude]);
+    });
+
+    setTimeout(function(){
+      mapa.invalidateSize();
+      if (bounds.length > 1) mapa.fitBounds(bounds, { padding: [30, 30] });
+      else if (bounds.length === 1) mapa.setView(bounds[0], 16);
+    }, 80);
+  }
+
+  function abrirDetalhe(idx){
+    var reg = registros[idx];
+    if (!reg) return;
+    selecionadoIdx = idx;
+    renderLista();
+
+    $("detalheCard").style.display = "block";
+    var campos = [
+      ["Técnico", reg.tecnico],
+      ["Ticket", reg.ticket],
+      ["Base → Loja", (reg.base || "") + " → " + (reg.loja || "")],
+      ["Resultado", reg.resultado || "-"],
+      ["Distância", distanciaKm(reg.trilha).toFixed(2) + " km"],
+      ["Finalizado em", reg.finalizadoEm || "-"]
+    ];
+    $("infoGrid").innerHTML = campos.map(function(c){
+      return '<div class="box"><strong>' + esc(c[0]) + '</strong>' + esc(c[1]) + '</div>';
+    }).join("");
+
+    $("observacaoBox").innerHTML = '<strong>Observação</strong>' + esc(reg.observacao || "Sem observações.");
+
+    var eventos = reg.eventos || [];
+    $("etapasBox").innerHTML = '<strong>Etapas registradas</strong>' + eventos.map(function(ev, i){
+      var coord = (typeof ev.latitude === "number") ? " (" + ev.latitude.toFixed(5) + ", " + ev.longitude.toFixed(5) + ")" : "";
+      return '<div class="etapa-row">🚩 ' + (i+1) + '. ' + esc(ev.etapa) + ' — ' + esc(ev.dataHora) + coord + '</div>';
+    }).join("");
+
+    $("assinaturaBox").innerHTML = reg.assinaturaDataUrl
+      ? '<strong>Assinatura</strong><br><img class="assinatura-img" src="' + reg.assinaturaDataUrl + '" alt="Assinatura">'
+      : '<div class="small">Sem assinatura registrada.</div>';
+
+    desenharMapaRegistro(reg);
+  }
+
+  function exportarCSV(){
+    if (!registros.length) return;
+    var cab = ["Tecnico","Ticket","Base","Loja","DistanciaKm","Resultado","Observacao","FinalizadoEm"];
+    var linhas = registros.map(function(r){
+      return [r.tecnico,r.ticket,r.base,r.loja,distanciaKm(r.trilha).toFixed(2),r.resultado,r.observacao,r.finalizadoEm];
+    });
+    var csv = "\uFEFF" + [cab].concat(linhas).map(function(l){
+      return l.map(function(v){ return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"'; }).join(";");
+    }).join("\r\n");
+    var blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "TI_Controle_Historico.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function gerarPDFSelecionado(){
+    var reg = registros[selecionadoIdx];
+    if (!reg || !window.jspdf || !window.jspdf.jsPDF) return;
+    var doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4" });
+    doc.setFillColor(18, 59, 102);
+    doc.rect(0, 0, 210, 22, "F");
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(15);
+    doc.text("TI CONTROLE — RELATÓRIO DE ATENDIMENTO", 14, 14);
+
+    doc.setTextColor(32, 43, 56);
+    doc.setFontSize(10.5);
+    var y = 32;
+    doc.text("Técnico: " + reg.tecnico + " | Ticket: " + reg.ticket, 14, y); y += 6;
+    doc.text("Base: " + reg.base + " | Loja: " + reg.loja, 14, y); y += 6;
+    doc.text("Resultado: " + reg.resultado + " | Distância: " + distanciaKm(reg.trilha).toFixed(2) + " km", 14, y); y += 6;
+    doc.text("Finalizado em: " + reg.finalizadoEm, 14, y); y += 8;
+
+    if (reg.observacao) {
+      var obs = doc.splitTextToSize("Observação: " + reg.observacao, 182);
+      doc.text(obs, 14, y); y += obs.length * 5 + 4;
+    }
+    (reg.eventos || []).forEach(function(ev, i){
+      doc.text((i+1) + ". " + ev.etapa + " - " + ev.dataHora + " (" + ev.latitude.toFixed(5) + ", " + ev.longitude.toFixed(5) + ")", 14, y);
+      y += 5;
+    });
+    y += 6;
+    if (reg.assinaturaDataUrl) doc.addImage(reg.assinaturaDataUrl, "PNG", 14, y, 80, 25);
+    doc.save("TI_Controle_" + reg.ticket + ".pdf");
+  }
+
+  $("busca").addEventListener("input", renderLista);
+  $("btnCsv").addEventListener("click", exportarCSV);
+  $("btnPdf").addEventListener("click", gerarPDFSelecionado);
+  $("btnExcluir").addEventListener("click", function(){
+    if (selecionadoIdx < 0) return;
+    registros.splice(selecionadoIdx, 1);
+    salvarRegistros();
+    selecionadoIdx = registros.length ? 0 : -1;
+    renderLista();
+    if (selecionadoIdx >= 0) abrirDetalhe(selecionadoIdx);
+  });
+
+  carregarRegistros();
+  renderLista();
+  if (registros.length) abrirDetalhe(0);
+})();
+</script>
+</body>
+</html>
