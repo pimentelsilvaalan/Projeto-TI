@@ -9,7 +9,7 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:16px;font-family:Arial,sans-serif;background:#f1f4f8;color:#202b38}
-main{max-width:640px;margin:auto}
+main{max-width:660px;margin:auto}
 header{background:#123b66;color:white;padding:22px;border-radius:14px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;gap:12px}
 header h1{margin:0 0 6px;font-size:24px}
 header p{margin:0;font-size:14px;opacity:.92}
@@ -20,13 +20,17 @@ input,textarea,select{width:100%;padding:13px;border:1px solid #ccd4df;border-ra
 button{width:100%;padding:14px;border:0;border-radius:8px;background:#123b66;color:white;font-size:16px;font-weight:bold;margin-top:12px;cursor:pointer}
 button:disabled{background:#aab4c0;cursor:not-allowed}
 .secondary{background:#526579}
+.outline{background:white;color:#123b66;border:1.5px solid #123b66}
 .logout-btn{width:auto;margin:0;padding:10px 14px;font-size:14px;background:#26578a}
-.status{background:#eaf1f8;padding:13px;border-radius:8px;color:#123b66}
+.status{background:#eaf1f8;padding:13px;border-radius:8px;color:#123b66;font-weight:bold}
 .step{padding:12px 0;border-bottom:1px solid #eee}
 .step:last-child{border:0}
 .small{font-size:13px;color:#667085}
 #message{white-space:pre-wrap;margin-top:12px;font-size:14px}
-#mapa{height:260px;border-radius:10px;margin-top:10px;border:1px solid #ccd4df}
+#mapa{height:280px;border-radius:10px;margin-top:10px;border:1px solid #ccd4df}
+#assinaturaCanvas{width:100%;height:150px;border:1.5px dashed #9aa7b8;border-radius:8px;background:#fafbfd;touch-action:none}
+.row-btns{display:flex;gap:10px}
+.row-btns button{margin-top:8px}
 .hidden{display:none}
 footer{text-align:center;color:#718096;font-size:13px;padding:15px}
 </style>
@@ -36,7 +40,7 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
 <header>
   <div>
     <h1>TI Controle</h1>
-    <p>Registro de deslocamentos e atendimentos técnicos</p>
+    <p>Monitoramento de deslocamentos e atendimentos às lojas</p>
   </div>
   <button id="btnLogout" class="logout-btn hidden" onclick="sair()">Sair</button>
 </header>
@@ -44,14 +48,12 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
 <!-- TELA INICIAL DE LOGIN (TESTE) -->
 <section id="loginScreen" class="card">
   <h2>Acesso ao portal (modo teste)</h2>
-  <p class="small">Credenciais provisórias de desenvolvimento: <strong>admin</strong> / <strong>admin</strong>.</p>
+  <p class="small">Usuário e senha de desenvolvimento: <strong>admin</strong> / <strong>admin</strong>.</p>
   <form onsubmit="fazerLogin(event)">
     <label for="loginUser">Usuário</label>
     <input id="loginUser" autocomplete="username" required placeholder="admin">
-
     <label for="loginPass">Senha</label>
     <input id="loginPass" type="password" autocomplete="current-password" required placeholder="admin">
-
     <button type="submit">Entrar</button>
   </form>
   <div id="loginMsg" class="small" style="color:#b42318;margin-top:10px"></div>
@@ -63,13 +65,10 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
     <h2>Identificação do técnico</h2>
     <label for="tecnico">Nome do técnico</label>
     <input id="tecnico" placeholder="Digite seu nome">
-
     <label for="ticket">Número do chamado (16 dígitos)</label>
     <input id="ticket" inputmode="numeric" maxlength="16" placeholder="Somente números">
-
     <label for="base">Base de origem</label>
     <input id="base" placeholder="Digite a base">
-
     <label for="loja">Loja de destino</label>
     <input id="loja" placeholder="Digite a loja">
   </section>
@@ -85,16 +84,24 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
   </section>
 
   <section class="card">
-    <h2>Resultado do atendimento</h2>
+    <h2>Resultado e assinatura</h2>
     <label for="resultado">Resultado</label>
     <select id="resultado">
       <option value="">Selecione</option>
       <option value="Solucionado">Solucionado</option>
       <option value="Pendente">Pendente</option>
     </select>
+
     <label for="observacao">Observação</label>
     <textarea id="observacao" rows="3" placeholder="Descreva o atendimento"></textarea>
-    <button class="secondary" onclick="finalizar()">Finalizar e salvar atendimento</button>
+
+    <label for="assinaturaCanvas">Assinatura do técnico / responsável</label>
+    <canvas id="assinaturaCanvas" width="600" height="150"></canvas>
+    <div class="row-btns">
+      <button type="button" class="outline" onclick="limparAssinatura()">Limpar assinatura</button>
+    </div>
+
+    <button class="secondary" onclick="finalizar()">Finalizar, enviar trajeto, gerar PDF e CSV</button>
   </section>
 
   <section class="card">
@@ -108,10 +115,11 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
 </main>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
 <script>
-// CONFIGURAÇÃO DE TEMPO REAL (conecte aqui seu endpoint / Firebase / Supabase)
+// Configure aqui um endpoint/webhook para receber o pacote completo (telemetria + resumo + trilha)
 const TELEMETRIA_CONFIG = {
-  endpoint: "", // ex.: "https://seu-backend.com/api/telemetria"
+  endpoint: "", // ex.: "https://seu-servidor.com/api/atendimentos"
   intervaloMs: 4000
 };
 
@@ -130,29 +138,28 @@ const STORAGE_KEY = "ti_controle_registros";
 
 let viagem = null;
 let etapaAtual = 0;
+let todasEtapasConcluidas = false;
 let watchId = null;
 let ultimoEnvio = 0;
 let mapa = null;
 let polyline = null;
 let marcadorAtual = null;
+let assinou = false;
+let desenhando = false;
 
 const $ = id => document.getElementById(id);
 
-function mostrar(mensagem){
-  $("message").textContent = mensagem;
-}
+function mostrar(msg){ $("message").textContent = msg; }
 
 // --- LOGIN ---
 function fazerLogin(e){
   e.preventDefault();
-  const u = $("loginUser").value.trim();
-  const p = $("loginPass").value;
-  if (u === "admin" && p === "admin") {
+  if ($("loginUser").value.trim() === "admin" && $("loginPass").value === "admin") {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify({ usuario: "admin", desde: Date.now() }));
     $("loginMsg").textContent = "";
     aplicarEstadoAuth();
   } else {
-    $("loginMsg").textContent = "Usuário ou senha inválidos para o ambiente de teste.";
+    $("loginMsg").textContent = "Usuário ou senha inválidos.";
   }
 }
 
@@ -168,13 +175,64 @@ function aplicarEstadoAuth(){
   $("btnLogout").classList.toggle("hidden", !logado);
   if (logado) {
     initMapa();
+    initAssinatura();
     restaurarViagemAtiva();
     atualizarTela();
     atualizarHistorico();
   }
 }
 
-// --- MAPA AO VIVO ---
+// --- ASSINATURA ---
+function initAssinatura(){
+  const canvas = $("assinaturaCanvas");
+  const ctx = canvas.getContext("2d");
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "#123b66";
+
+  const pos = e => {
+    const r = canvas.getBoundingClientRect();
+    const src = e.touches ? e.touches[0] : e;
+    return {
+      x: (src.clientX - r.left) * (canvas.width / r.width),
+      y: (src.clientY - r.top) * (canvas.height / r.height)
+    };
+  };
+
+  const start = e => {
+    e.preventDefault();
+    desenhando = true;
+    assinou = true;
+    const p = pos(e);
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+  };
+
+  const move = e => {
+    if (!desenhando) return;
+    e.preventDefault();
+    const p = pos(e);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+  };
+
+  const end = () => { desenhando = false; };
+
+  canvas.onmousedown = start;
+  canvas.onmousemove = move;
+  window.addEventListener("mouseup", end);
+  canvas.ontouchstart = start;
+  canvas.ontouchmove = move;
+  window.addEventListener("touchend", end);
+}
+
+function limparAssinatura(){
+  const canvas = $("assinaturaCanvas");
+  canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+  assinou = false;
+}
+
+// --- MAPA ---
 function initMapa(){
   if (mapa || !window.L) return;
   mapa = L.map("mapa").setView([-22.9068, -43.1729], 13);
@@ -187,7 +245,7 @@ function initMapa(){
 
 function atualizarMapaTrilha(){
   if (!mapa || !viagem) return;
-  const coords = viagem.trilha.map(pt => [pt.latitude, pt.longitude]);
+  const coords = viagem.trilha.map(p => [p.latitude, p.longitude]);
   polyline.setLatLngs(coords);
   if (coords.length) {
     const ultimo = coords[coords.length - 1];
@@ -200,24 +258,29 @@ function atualizarMapaTrilha(){
   }
 }
 
-// --- GPS & RASTREAMENTO CONTÍNUO ---
+function distanciaMetros(a, b){
+  const R = 6371000;
+  const toRad = d => d * Math.PI / 180;
+  const dLat = toRad(b.latitude - a.latitude);
+  const dLon = toRad(b.longitude - a.longitude);
+  const h = Math.sin(dLat/2)**2 + Math.cos(toRad(a.latitude)) * Math.cos(toRad(b.latitude)) * Math.sin(dLon/2)**2;
+  return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+function distanciaTotalKm(trilha){
+  if (!trilha || trilha.length < 2) return 0;
+  let metros = 0;
+  for (let i = 1; i < trilha.length; i++) metros += distanciaMetros(trilha[i-1], trilha[i]);
+  return metros / 1000;
+}
+
+// --- GPS CONTÍNUO ---
 function obterGPS(){
   return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) {
-      reject(new Error("Este navegador não oferece suporte ao GPS."));
-      return;
-    }
+    if (!navigator.geolocation) return reject(new Error("Navegador sem suporte a GPS."));
     navigator.geolocation.getCurrentPosition(
-      pos => resolve({
-        latitude: pos.coords.latitude,
-        longitude: pos.coords.longitude,
-        precisao: pos.coords.accuracy
-      }),
-      err => reject(new Error(
-        err.code === 1 ? "Permita o acesso à localização no navegador." :
-        err.code === 2 ? "Não foi possível obter a localização." :
-        "O GPS demorou demais. Tente novamente."
-      )),
+      pos => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude, precisao: pos.coords.accuracy }),
+      err => reject(new Error(err.code === 1 ? "Permita o acesso ao GPS." : "Falha ao obter GPS.")),
       { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }
     );
   });
@@ -234,12 +297,10 @@ function iniciarRastreamentoContinuo(){
         latitude: pos.coords.latitude,
         longitude: pos.coords.longitude,
         precisao: pos.coords.accuracy,
-        velocidade: pos.coords.speed ?? null,
-        etapaAtual: etapas[etapaAtual] || "Concluído"
+        etapaAtual: todasEtapasConcluidas ? "Aguardando finalização" : etapas[etapaAtual]
       };
-
-      const anterior = viagem.trilha[viagem.trilha.length - 1];
-      if (!anterior || distanciaMetros(anterior, ponto) >= 8) {
+      const ant = viagem.trilha[viagem.trilha.length - 1];
+      if (!ant || distanciaMetros(ant, ponto) >= 8) {
         viagem.trilha.push(ponto);
         viagem.posicaoAtual = ponto;
         salvarLiveLocal();
@@ -247,11 +308,9 @@ function iniciarRastreamentoContinuo(){
         publicarTempoReal("movimento");
       }
       $("gpsStats").textContent =
-        `Rastreamento ativo • ${viagem.trilha.length} pontos • Precisão ~${Math.round(pos.coords.accuracy)}m`;
+        `Rastreamento ativo • ${viagem.trilha.length} pontos • ${distanciaTotalKm(viagem.trilha).toFixed(2)} km`;
     },
-    err => {
-      $("gpsStats").textContent = "Aviso GPS contínuo: " + err.message;
-    },
+    err => { $("gpsStats").textContent = "Aviso GPS: " + err.message; },
     { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 }
   );
 }
@@ -263,28 +322,19 @@ function pararRastreamentoContinuo(){
   }
 }
 
-function distanciaMetros(a, b){
-  const R = 6371000;
-  const toRad = d => d * Math.PI / 180;
-  const dLat = toRad(b.latitude - a.latitude);
-  const dLon = toRad(b.longitude - a.longitude);
-  const h = Math.sin(dLat/2)**2 +
-    Math.cos(toRad(a.latitude)) * Math.cos(toRad(b.latitude)) * Math.sin(dLon/2)**2;
-  return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
-}
-
 function salvarLiveLocal(){
-  localStorage.setItem(LIVE_KEY, JSON.stringify({ viagem, etapaAtual }));
+  localStorage.setItem(LIVE_KEY, JSON.stringify({ viagem, etapaAtual, todasEtapasConcluidas }));
 }
 
 function restaurarViagemAtiva(){
   const raw = localStorage.getItem(LIVE_KEY);
   if (!raw || viagem) return;
   try {
-    const data = JSON.parse(raw);
-    if (data && data.viagem && data.viagem.status === "em_andamento") {
-      viagem = data.viagem;
-      etapaAtual = data.etapaAtual || 0;
+    const d = JSON.parse(raw);
+    if (d?.viagem?.status === "em_andamento") {
+      viagem = d.viagem;
+      etapaAtual = d.etapaAtual || 0;
+      todasEtapasConcluidas = Boolean(d.todasEtapasConcluidas);
       $("tecnico").value = viagem.tecnico;
       $("ticket").value = viagem.ticket;
       $("base").value = viagem.base;
@@ -295,27 +345,29 @@ function restaurarViagemAtiva(){
   } catch (_) {}
 }
 
-async function publicarTempoReal(motivo, forcar = false){
+async function publicarTempoReal(motivo, forcar = false, extra = {}){
   if (!viagem) return;
   const agora = Date.now();
   if (!forcar && agora - ultimoEnvio < TELEMETRIA_CONFIG.intervaloMs) return;
   ultimoEnvio = agora;
 
   const payload = {
+    id: viagem.id,
     ticket: viagem.ticket,
     tecnico: viagem.tecnico,
     base: viagem.base,
     loja: viagem.loja,
     status: viagem.status,
-    etapaAtual: etapas[etapaAtual] || "Finalizado",
+    etapaAtual: todasEtapasConcluidas ? "Aguardando finalização" : etapas[etapaAtual],
     motivo,
+    distanciaKm: Number(distanciaTotalKm(viagem.trilha).toFixed(3)),
     posicaoAtual: viagem.posicaoAtual || null,
-    totalPontos: viagem.trilha.length,
+    eventos: viagem.eventos,
     trilha: viagem.trilha,
-    atualizadoEm: new Date().toISOString()
+    atualizadoEm: new Date().toISOString(),
+    ...extra
   };
 
-  // BroadcastChannel permite testar o portal em outra aba do mesmo navegador sem backend
   if ("BroadcastChannel" in window) {
     const bc = new BroadcastChannel("ti_controle_live");
     bc.postMessage(payload);
@@ -333,22 +385,26 @@ async function publicarTempoReal(motivo, forcar = false){
   }
 }
 
-// --- FLUXO DAS ETAPAS ---
+// --- FLUXO ---
 function atualizarTela(){
-  $("status").textContent = viagem
-    ? "Atendimento em andamento — " + etapas[etapaAtual]
-    : "Preencha os dados para iniciar.";
-
-  $("action").textContent = viagem
-    ? "Registrar " + etapas[etapaAtual]
-    : "Registrar saída da base";
-
-  $("action").disabled = !viagem && (
-    !$("tecnico").value.trim() ||
-    !/^\d{16}$/.test($("ticket").value) ||
-    !$("base").value.trim() ||
-    !$("loja").value.trim()
-  );
+  if (!viagem) {
+    $("status").textContent = "Preencha os dados para iniciar.";
+    $("action").textContent = "Registrar saída da base";
+    $("action").disabled = (
+      !$("tecnico").value.trim() ||
+      !/^\d{16}$/.test($("ticket").value) ||
+      !$("base").value.trim() ||
+      !$("loja").value.trim()
+    );
+  } else if (todasEtapasConcluidas) {
+    $("status").textContent = "6 etapas concluídas (Chegada à Base registrada) — preencha o resultado e finalize.";
+    $("action").textContent = "Etapas concluídas";
+    $("action").disabled = true;
+  } else {
+    $("status").textContent = "Atendimento em andamento — " + etapas[etapaAtual];
+    $("action").textContent = "Registrar " + etapas[etapaAtual];
+    $("action").disabled = false;
+  }
 
   $("steps").innerHTML = etapas.map((nome, i) => {
     const feito = viagem && viagem.eventos[i];
@@ -361,14 +417,10 @@ async function registrarEtapa(){
   mostrar("Obtendo localização GPS. Aguarde...");
 
   if (!viagem) {
-    if (!$("tecnico").value.trim() ||
-        !/^\d{16}$/.test($("ticket").value) ||
-        !$("base").value.trim() ||
-        !$("loja").value.trim()) {
+    if (!$("tecnico").value.trim() || !/^\d{16}$/.test($("ticket").value) || !$("base").value.trim() || !$("loja").value.trim()) {
       mostrar("Preencha todos os campos. O chamado deve ter exatamente 16 números.");
       return;
     }
-
     viagem = {
       id: "VIAGEM_" + Date.now(),
       tecnico: $("tecnico").value.trim(),
@@ -381,6 +433,7 @@ async function registrarEtapa(){
       posicaoAtual: null
     };
     etapaAtual = 0;
+    todasEtapasConcluidas = false;
   }
 
   $("action").disabled = true;
@@ -397,17 +450,10 @@ async function registrarEtapa(){
       etapa: etapas[etapaAtual]
     };
 
-    viagem.eventos[etapaAtual] = {
-      etapa: etapas[etapaAtual],
-      dataHora: ponto.dataHora,
-      latitude: gps.latitude,
-      longitude: gps.longitude,
-      precisao: gps.precisao
-    };
+    viagem.eventos[etapaAtual] = ponto;
     viagem.trilha.push(ponto);
     viagem.posicaoAtual = ponto;
 
-    // Inicia gravação contínua desde o primeiro processo (Saída da Base)
     iniciarRastreamentoContinuo();
     salvarLiveLocal();
     atualizarMapaTrilha();
@@ -417,14 +463,145 @@ async function registrarEtapa(){
       etapaAtual++;
       mostrar("Etapa registrada e percurso em tempo real ativo!");
     } else {
-      mostrar("Todas as etapas foram registradas. Preencha o resultado e finalize.");
+      todasEtapasConcluidas = true;
+      salvarLiveLocal();
+      mostrar("Chegada à Base registrada. Agora preencha Resultado, Observação, Assinatura e clique em Finalizar.");
     }
     atualizarTela();
   } catch (e) {
     mostrar(e.message);
   } finally {
-    $("action").disabled = false;
+    atualizarTela();
   }
+}
+
+// --- IMAGEM DO TRAJETO PARA O PDF ---
+function gerarImagemTrajetoDataURL(trilha){
+  const canvas = document.createElement("canvas");
+  canvas.width = 900;
+  canvas.height = 420;
+  const ctx = canvas.getContext("2d");
+
+  ctx.fillStyle = "#f4f7fb";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Grade de referência
+  ctx.strokeStyle = "#e2e8f0";
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= canvas.width; x += 45) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke(); }
+  for (let y = 0; y <= canvas.height; y += 45) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
+
+  if (!trilha || !trilha.length) {
+    ctx.fillStyle = "#475569";
+    ctx.font = "bold 20px Arial";
+    ctx.fillText("Sem pontos de GPS registrados", 40, 210);
+    return canvas.toDataURL("image/png");
+  }
+
+  const lats = trilha.map(p => p.latitude);
+  const lons = trilha.map(p => p.longitude);
+  const minLat = Math.min(...lats), maxLat = Math.max(...lats);
+  const minLon = Math.min(...lons), maxLon = Math.max(...lons);
+
+  const pad = 45;
+  const spanLat = Math.max(maxLat - minLat, 0.0005);
+  const spanLon = Math.max(maxLon - minLon, 0.0005);
+
+  const toXY = p => {
+    const x = pad + ((p.longitude - minLon) / spanLon) * (canvas.width - pad * 2);
+    const y = canvas.height - pad - ((p.latitude - minLat) / spanLat) * (canvas.height - pad * 2);
+    return { x, y };
+  };
+
+  // Linha do percurso completo
+  ctx.strokeStyle = "#123b66";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  trilha.forEach((p, idx) => {
+    const pt = toXY(p);
+    if (idx === 0) ctx.moveTo(pt.x, pt.y);
+    else ctx.lineTo(pt.x, pt.y);
+  });
+  ctx.stroke();
+
+  // Início (verde) e Fim (vermelho)
+  const ini = toXY(trilha[0]);
+  const fim = toXY(trilha[trilha.length - 1]);
+
+  ctx.fillStyle = "#16a34a";
+  ctx.beginPath(); ctx.arc(ini.x, ini.y, 8, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#0f172a"; ctx.font = "bold 14px Arial";
+  ctx.fillText("Início", ini.x + 12, ini.y + 5);
+
+  ctx.fillStyle = "#dc2626";
+  ctx.beginPath(); ctx.arc(fim.x, fim.y, 8, 0, Math.PI * 2); ctx.fill();
+  ctx.fillText("Fim", fim.x + 12, fim.y + 5);
+
+  return canvas.toDataURL("image/png");
+}
+
+function gerarPDF(registro){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: "mm", format: "a4" });
+
+  doc.setFillColor(18, 59, 102);
+  doc.rect(0, 0, 210, 24, "F");
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(16);
+  doc.text("TI CONTROLE — RELATÓRIO DE ATENDIMENTO E TRAJETO", 14, 15);
+
+  doc.setTextColor(32, 43, 56);
+  doc.setFontSize(10.5);
+  let y = 34;
+
+  const linhasInfo = [
+    `Técnico: ${registro.tecnico}   |   Chamado (Ticket): ${registro.ticket}`,
+    `Base de origem: ${registro.base}   |   Loja de destino: ${registro.loja}`,
+    `Resultado: ${registro.resultado}   |   Distância estimada: ${distanciaTotalKm(registro.trilha).toFixed(2)} km`,
+    `Finalizado em: ${registro.finalizadoEm}`
+  ];
+  linhasInfo.forEach(l => { doc.text(l, 14, y); y += 6; });
+
+  if (registro.observacao) {
+    y += 2;
+    const obs = doc.splitTextToSize(`Observação: ${registro.observacao}`, 182);
+    doc.text(obs, 14, y);
+    y += obs.length * 5 + 3;
+  }
+
+  // Etapas
+  doc.setFont("helvetica", "bold");
+  doc.text("Etapas registradas:", 14, y);
+  doc.setFont("helvetica", "normal");
+  y += 5;
+  registro.eventos.forEach((ev, i) => {
+    doc.text(`${i + 1}. ${ev.etapa} — ${ev.dataHora} (${ev.latitude.toFixed(5)}, ${ev.longitude.toFixed(5)})`, 16, y);
+    y += 5;
+  });
+
+  // Imagem do trajeto completo
+  y += 4;
+  doc.setFont("helvetica", "bold");
+  doc.text("Mapa do percurso (início ao fim):", 14, y);
+  y += 3;
+  const imgTrajeto = gerarImagemTrajetoDataURL(registro.trilha);
+  doc.addImage(imgTrajeto, "PNG", 14, y, 182, 76);
+  y += 84;
+
+  // Assinatura
+  doc.setFont("helvetica", "bold");
+  doc.text("Assinatura:", 14, y);
+  y += 3;
+  if (registro.assinaturaDataUrl) {
+    doc.addImage(registro.assinaturaDataUrl, "PNG", 14, y, 85, 26);
+  }
+  doc.setDrawColor(100, 116, 139);
+  doc.line(14, y + 30, 115, y + 30);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9.5);
+  doc.text(`${registro.tecnico} — Responsável pelo atendimento`, 14, y + 35);
+
+  doc.save(`TI_Controle_${registro.ticket}.pdf`);
 }
 
 async function finalizar(){
@@ -439,33 +616,44 @@ async function finalizar(){
 
   pararRastreamentoContinuo();
   viagem.status = "finalizado";
-  await publicarTempoReal("finalizado", true);
 
-  const registros = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-  registros.push({
+  const assinaturaDataUrl = assinou ? $("assinaturaCanvas").toDataURL("image/png") : "";
+  const registro = {
     ...viagem,
     resultado: $("resultado").value,
     observacao: $("observacao").value.trim(),
+    assinaturaDataUrl,
     finalizadoEm: new Date().toLocaleString("pt-BR")
+  };
+
+  // Envia pacote completo (incluindo imagem do trajeto e assinatura) se endpoint configurado
+  await publicarTempoReal("finalizado", true, {
+    resultado: registro.resultado,
+    observacao: registro.observacao,
+    assinaturaDataUrl: registro.assinaturaDataUrl,
+    trajetoImagemDataUrl: gerarImagemTrajetoDataURL(registro.trilha)
   });
 
+  const registros = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+  registros.push(registro);
   localStorage.setItem(STORAGE_KEY, JSON.stringify(registros));
   localStorage.removeItem(LIVE_KEY);
 
+  // Gera CSV e PDF juntos ao finalizar
+  exportarCSV(registros);
+  gerarPDF(registro);
+
   viagem = null;
   etapaAtual = 0;
+  todasEtapasConcluidas = false;
   if (polyline) polyline.setLatLngs([]);
+  limparAssinatura();
   $("gpsStats").textContent = "Rastreamento: finalizado.";
-  $("tecnico").value = "";
-  $("ticket").value = "";
-  $("base").value = "";
-  $("loja").value = "";
-  $("resultado").value = "";
-  $("observacao").value = "";
+  ["tecnico","ticket","base","loja","resultado","observacao"].forEach(id => $(id).value = "");
 
   atualizarHistorico();
   atualizarTela();
-  mostrar("Atendimento e percurso completo salvos neste aparelho!");
+  mostrar("Atendimento salvo, enviado, e relatórios PDF + CSV gerados!");
 }
 
 function atualizarHistorico(){
@@ -475,15 +663,15 @@ function atualizarHistorico(){
     : "Nenhum atendimento salvo neste aparelho.";
 }
 
-function exportarCSV(){
-  const registros = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+function exportarCSV(listaCustom){
+  const registros = listaCustom || JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
   if (!registros.length) {
     mostrar("Não há atendimentos salvos para exportar.");
     return;
   }
 
   const cabecalho = [
-    "Tecnico","Ticket","Base","Loja","TotalPontosTrilha",
+    "Tecnico","Ticket","Base","Loja","DistanciaKm","TotalPontosTrilha",
     ...etapas.flatMap((_, i) => [
       "Etapa_"+(i+1),"DataHora_"+(i+1),"Latitude_"+(i+1),"Longitude_"+(i+1),"Precisao_"+(i+1)
     ]),
@@ -491,30 +679,29 @@ function exportarCSV(){
   ];
 
   const linhas = registros.map(r => {
-    const linha = [r.tecnico, r.ticket, r.base, r.loja, (r.trilha || []).length];
-    r.eventos.forEach(e => {
-      linha.push(e.etapa, e.dataHora, e.latitude, e.longitude, e.precisao);
-    });
+    const linha = [
+      r.tecnico, r.ticket, r.base, r.loja,
+      distanciaTotalKm(r.trilha || []).toFixed(2),
+      (r.trilha || []).length
+    ];
+    r.eventos.forEach(e => linha.push(e.etapa, e.dataHora, e.latitude, e.longitude, e.precisao));
     linha.push(r.resultado, r.observacao, r.finalizadoEm);
     return linha;
   });
 
-  const escapar = valor => '"' + String(valor ?? "").replace(/"/g, '""') + '"';
+  const escapar = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
   const csv = "\uFEFF" + [cabecalho, ...linhas].map(l => l.map(escapar).join(";")).join("\r\n");
 
   const arquivo = new Blob([csv], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(arquivo);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "TI_Controle_Historico.csv";
-  link.click();
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "TI_Controle_Historico.csv";
+  a.click();
   URL.revokeObjectURL(url);
 }
 
-["tecnico","ticket","base","loja"].forEach(id => {
-  $(id).addEventListener("input", atualizarTela);
-});
-
+["tecnico","ticket","base","loja"].forEach(id => $(id).addEventListener("input", atualizarTela));
 aplicarEstadoAuth();
 </script>
 </body>
