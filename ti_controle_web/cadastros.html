@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123b66">
+<link rel="icon" href="data:,">
+<title>TI Controle v4.0 — Cadastros</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:16px;font-family:Arial,sans-serif;background:#f1f4f8;color:#202b38}
+main{max-width:920px;margin:auto}
+header{background:#123b66;color:#fff;padding:20px;border-radius:14px;margin-bottom:16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+header h1{margin:0;font-size:22px}
+header p{margin:4px 0 0;font-size:13px;opacity:.92}
+.nav-group{display:flex;flex-wrap:wrap;gap:8px}
+.btn{display:inline-block;text-decoration:none;border:0;border-radius:8px;padding:10px 14px;font-size:14px;font-weight:bold;cursor:pointer;background:#123b66;color:#fff}
+.btn.secondary{background:#526579}
+.btn.outline{background:#fff;color:#123b66;border:1.5px solid #123b66}
+.btn.small{padding:7px 11px;font-size:13px}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.tab{border:1.5px solid #123b66;background:#fff;color:#123b66;padding:10px 16px;border-radius:8px;font-weight:bold;cursor:pointer}
+.tab.ativa{background:#123b66;color:#fff}
+.card{background:#fff;padding:18px;border-radius:12px;margin-bottom:15px;box-shadow:0 2px 8px #0001}
+h2{margin:0 0 12px;font-size:18px;color:#123b66}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+label{display:block;font-weight:bold;font-size:13px;margin-bottom:5px;color:#334155}
+input,select{width:100%;padding:11px;border:1px solid #ccd4df;border-radius:8px;font-size:15px;background:#fff}
+.lojas-box{border:1px solid #ccd4df;border-radius:8px;padding:10px;background:#fafbfd;max-height:210px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.check-item{display:flex;align-items:center;gap:8px;font-weight:normal;font-size:14px;margin:0;cursor:pointer}
+.check-item input{width:auto;margin:0}
+.acoes{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.lista{display:grid;gap:10px;margin-top:12px}
+.item{border:1px solid #dce3ec;border-radius:10px;padding:12px 14px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;background:#fafbfd}
+.small{font-size:13px;color:#667085}
+.badge{display:inline-block;background:#eaf1f8;color:#123b66;font-size:12px;font-weight:bold;padding:3px 8px;border-radius:999px;margin-right:6px;margin-top:4px}
+.msg{margin-top:10px;font-size:14px;font-weight:bold;color:#0f766e}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Cadastros — TI Controle v4.0</h1>
+      <p>Gerencie bases, lojas e técnicos (base fixa, lojas permitidas e edição)</p>
+    </div>
+    <div class="nav-group">
+      <a class="btn outline" href="./index.html">Registro</a>
+      <a class="btn outline" href="./historico.html">Histórico</a>
+    </div>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button class="tab ativa" type="button" data-aba="bases">Bases</button>
+    <button class="tab" type="button" data-aba="lojas">Lojas</button>
+    <button class="tab" type="button" data-aba="tecnicos">Técnicos</button>
+  </div>
+
+  <!-- ABA BASES -->
+  <section class="card aba" id="aba-bases">
+    <h2 id="tituloBase">Cadastrar base</h2>
+    <form id="formBase">
+      <input type="hidden" id="baseEditId">
+      <div class="grid">
+        <div>
+          <label for="baseNome">Nome da base</label>
+          <input id="baseNome" required placeholder="Ex.: Base Centro">
+        </div>
+        <div>
+          <label for="baseCodigo">Código</label>
+          <input id="baseCodigo" placeholder="Ex.: B01">
+        </div>
+        <div>
+          <label for="baseStatus">Status</label>
+          <select id="baseStatus">
+            <option value="Ativa">Ativa</option>
+            <option value="Inativa">Inativa</option>
+          </select>
+        </div>
+      </div>
+      <div class="acoes">
+        <button class="btn" type="submit" id="btnSalvarBase">Salvar base</button>
+        <button class="btn secondary" type="button" id="btnCancelarBase">Cancelar edição</button>
+      </div>
+      <div class="msg" id="msgBase"></div>
+    </form>
+    <div class="lista" id="listaBases"></div>
+  </section>
+
+  <!-- ABA LOJAS -->
+  <section class="card aba" id="aba-lojas" style="display:none">
+    <h2 id="tituloLoja">Cadastrar loja</h2>
+    <form id="formLoja">
+      <input type="hidden" id="lojaEditId">
+      <div class="grid">
+        <div>
+          <label for="lojaNome">Nome da loja</label>
+          <input id="lojaNome" required placeholder="Ex.: Loja Shopping Norte">
+        </div>
+        <div>
+          <label for="lojaCodigo">Código</label>
+          <input id="lojaCodigo" placeholder="Ex.: L104">
+        </div>
+        <div>
+          <label for="lojaStatus">Status</label>
+          <select id="lojaStatus">
+            <option value="Ativa">Ativa</option>
+            <option value="Inativa">Inativa</option>
+          </select>
+        </div>
+      </div>
+      <div class="acoes">
+        <button class="btn" type="submit" id="btnSalvarLoja">Salvar loja</button>
+        <button class="btn secondary" type="button" id="btnCancelarLoja">Cancelar edição</button>
+      </div>
+      <div class="msg" id="msgLoja"></div>
+    </form>
+    <div class="lista" id="listaLojas"></div>
+  </section>
+
+  <!-- ABA TÉCNICOS -->
+  <section class="card aba" id="aba-tecnicos" style="display:none">
+    <h2 id="tituloTecnico">Cadastrar técnico</h2>
+    <form id="formTecnico">
+      <input type="hidden" id="tecEditId">
+      <div class="grid">
+        <div>
+          <label for="tecNome">Nome do técnico</label>
+          <input id="tecNome" required placeholder="Ex.: Carlos Silva">
+        </div>
+        <div>
+          <label for="tecMatricula">Matrícula / ID</label>
+          <input id="tecMatricula" placeholder="Ex.: TI-042">
+        </div>
+        <div>
+          <label for="tecBaseFixa">Base fixa</label>
+          <select id="tecBaseFixa" required></select>
+        </div>
+        <div>
+          <label for="tecStatus">Status</label>
+          <select id="tecStatus">
+            <option value="Ativo">Ativo</option>
+            <option value="Inativo">Inativo</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="margin-top:12px">
+        <label>Lojas que o técnico pode atender</label>
+        <input id="buscaLojasTec" type="search" placeholder="Filtrar lojas..." style="margin-bottom:8px">
+        <div class="lojas-box" id="tecLojasBox"></div>
+        <div class="acoes">
+          <button class="btn outline small" type="button" id="btnMarcarTodas">Marcar todas</button>
+          <button class="btn outline small" type="button" id="btnLimparLojas">Limpar seleção</button>
+        </div>
+      </div>
+
+      <div class="acoes">
+        <button class="btn" type="submit" id="btnSalvarTec">Salvar técnico</button>
+        <button class="btn secondary" type="button" id="btnCancelarTec">Cancelar edição</button>
+      </div>
+      <div class="msg" id="msgTec"></div>
+    </form>
+    <div class="lista" id="listaTecnicos"></div>
+  </section>
+</main>
+
+<script>
+(function(){
+  var KEYS = {
+    bases: "ti_controle_bases_v4",
+    lojas: "ti_controle_lojas_v4",
+    tecnicos: "ti_controle_tecnicos_v4"
+  };
+
+  var bases = [], lojas = [], tecnicos = [];
+
+  function $(id){ return document.getElementById(id); }
+  function uid(){ return "id_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7); }
+  function esc(s){
+    return String(s || "").replace(/[&<>"']/g, function(ch){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch];
+    });
+  }
+  function ler(k){
+    try { var d = JSON.parse(localStorage.getItem(k) || "[]"); return Array.isArray(d) ? d : []; }
+    catch (e) { return []; }
+  }
+  function gravar(k, v){
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {}
+  }
+  function carregarTudo(){
+    bases = ler(KEYS.bases);
+    lojas = ler(KEYS.lojas);
+    tecnicos = ler(KEYS.tecnicos);
+  }
+  function nomeBase(id){
+    var b = bases.find(function(x){ return x.id === id; });
+    return b ? b.nome + (b.codigo ? " (" + b.codigo + ")" : "") : "Base não definida";
+  }
+  function nomesLojas(ids){
+    var set = ids || [];
+    return set.map(function(id){
+      var l = lojas.find(function(x){ return x.id === id; });
+      return l ? l.nome + (l.codigo ? " (" + l.codigo + ")" : "") : null;
+    }).filter(Boolean);
+  }
+
+  // Abas
+  Array.prototype.forEach.call(document.querySelectorAll(".tab"), function(tab){
+    tab.addEventListener("click", function(){
+      var alvo = tab.getAttribute("data-aba");
+      Array.prototype.forEach.call(document.querySelectorAll(".tab"), function(t){ t.classList.toggle("ativa", t === tab); });
+      Array.prototype.forEach.call(document.querySelectorAll(".aba"), function(sec){
+        sec.style.display = (sec.id === "aba-" + alvo) ? "block" : "none";
+      });
+      if (alvo === "tecnicos") popularSelectBasesECheckboxes();
+    });
+  });
+
+  // --- BASES ---
+  function resetBaseForm(){
+    $("baseEditId").value = "";
+    $("tituloBase").textContent = "Cadastrar base";
+    $("btnSalvarBase").textContent = "Salvar base";
+    $("formBase").reset();
+  }
+  function renderBases(){
+    var el = $("listaBases");
+    if (!bases.length) { el.innerHTML = '<div class="small">Nenhuma base cadastrada.</div>'; return; }
+    el.innerHTML = bases.map(function(b){
+      return '<div class="item"><div><strong>' + esc(b.nome) + '</strong> <span class="badge">' + esc(b.status) + '</span>' +
+        (b.codigo ? '<div class="small">Código: ' + esc(b.codigo) + '</div>' : '') +
+        '</div><button class="btn outline small" type="button" data-edit-base="' + b.id + '">Editar</button></div>';
+    }).join("");
+    Array.prototype.forEach.call(el.querySelectorAll("[data-edit-base]"), function(btn){
+      btn.addEventListener("click", function(){
+        var b = bases.find(function(x){ return x.id === btn.getAttribute("data-edit-base"); });
+        if (!b) return;
+        $("baseEditId").value = b.id;
+        $("baseNome").value = b.nome;
+        $("baseCodigo").value = b.codigo || "";
+        $("baseStatus").value = b.status || "Ativa";
+        $("tituloBase").textContent = "Editar base";
+        $("btnSalvarBase").textContent = "Atualizar base";
+      });
+    });
+  }
+  $("formBase").addEventListener("submit", function(e){
+    e.preventDefault();
+    var id = $("baseEditId").value;
+    var item = {
+      id: id || uid(),
+      nome: $("baseNome").value.trim(),
+      codigo: $("baseCodigo").value.trim(),
+      status: $("baseStatus").value
+    };
+    if (id) bases = bases.map(function(x){ return x.id === id ? item : x; });
+    else bases.push(item);
+    gravar(KEYS.bases, bases);
+    resetBaseForm();
+    renderBases();
+    popularSelectBasesECheckboxes();
+    $("msgBase").textContent = id ? "Base atualizada." : "Base cadastrada.";
+  });
+  $("btnCancelarBase").addEventListener("click", resetBaseForm);
+
+  // --- LOJAS ---
+  function resetLojaForm(){
+    $("lojaEditId").value = "";
+    $("tituloLoja").textContent = "Cadastrar loja";
+    $("btnSalvarLoja").textContent = "Salvar loja";
+    $("formLoja").reset();
+  }
+  function renderLojas(){
+    var el = $("listaLojas");
+    if (!lojas.length) { el.innerHTML = '<div class="small">Nenhuma loja cadastrada.</div>'; return; }
+    el.innerHTML = lojas.map(function(l){
+      return '<div class="item"><div><strong>' + esc(l.nome) + '</strong> <span class="badge">' + esc(l.status) + '</span>' +
+        (l.codigo ? '<div class="small">Código: ' + esc(l.codigo) + '</div>' : '') +
+        '</div><button class="btn outline small" type="button" data-edit-loja="' + l.id + '">Editar</button></div>';
+    }).join("");
+    Array.prototype.forEach.call(el.querySelectorAll("[data-edit-loja]"), function(btn){
+      btn.addEventListener("click", function(){
+        var l = lojas.find(function(x){ return x.id === btn.getAttribute("data-edit-loja"); });
+        if (!l) return;
+        $("lojaEditId").value = l.id;
+        $("lojaNome").value = l.nome;
+        $("lojaCodigo").value = l.codigo || "";
+        $("lojaStatus").value = l.status || "Ativa";
+        $("tituloLoja").textContent = "Editar loja";
+        $("btnSalvarLoja").textContent = "Atualizar loja";
+      });
+    });
+  }
+  $("formLoja").addEventListener("submit", function(e){
+    e.preventDefault();
+    var id = $("lojaEditId").value;
+    var item = {
+      id: id || uid(),
+      nome: $("lojaNome").value.trim(),
+      codigo: $("lojaCodigo").value.trim(),
+      status: $("lojaStatus").value
+    };
+    if (id) lojas = lojas.map(function(x){ return x.id === id ? item : x; });
+    else lojas.push(item);
+    gravar(KEYS.lojas, lojas);
+    resetLojaForm();
+    renderLojas();
+    popularSelectBasesECheckboxes();
+    $("msgLoja").textContent = id ? "Loja atualizada." : "Loja cadastrada.";
+  });
+  $("btnCancelarLoja").addEventListener("click", resetLojaForm);
+
+  // --- TÉCNICOS ---
+  function popularSelectBasesECheckboxes(marcadasIds){
+    var sel = $("tecBaseFixa");
+    var prev = sel.value;
+    sel.innerHTML = '<option value="">Selecione a base fixa</option>' + bases.map(function(b){
+      return '<option value="' + esc(b.id) + '">' + esc(b.nome) + (b.codigo ? ' (' + esc(b.codigo) + ')' : '') + '</option>';
+    }).join("");
+    if (prev && bases.some(function(b){ return b.id === prev; })) sel.value = prev;
+
+    var atuais = marcadasIds || obterLojasSelecionadas();
+    var filtro = ($("buscaLojasTec").value || "").trim().toLowerCase();
+    var box = $("tecLojasBox");
+    if (!lojas.length) { box.innerHTML = '<div class="small">Cadastre lojas na aba Lojas primeiro.</div>'; return; }
+
+    var visiveis = lojas.filter(function(l){
+      return !filtro || (l.nome + " " + (l.codigo || "")).toLowerCase().indexOf(filtro) !== -1;
+    });
+
+    box.innerHTML = visiveis.map(function(l){
+      var checked = atuais.indexOf(l.id) !== -1 ? "checked" : "";
+      return '<label class="check-item"><input type="checkbox" name="lojaTec" value="' + esc(l.id) + '" ' + checked + '>' +
+        '<span>' + esc(l.nome) + (l.codigo ? ' <span class="small">(' + esc(l.codigo) + ')</span>' : '') + '</span></label>';
+    }).join("");
+  }
+
+  function obterLojasSelecionadas(){
+    return Array.prototype.slice.call(document.querySelectorAll('input[name="lojaTec"]:checked')).map(function(i){ return i.value; });
+  }
+
+  function resetTecForm(){
+    $("tecEditId").value = "";
+    $("tituloTecnico").textContent = "Cadastrar técnico";
+    $("btnSalvarTec").textContent = "Salvar técnico";
+    $("formTecnico").reset();
+    $("buscaLojasTec").value = "";
+    popularSelectBasesECheckboxes([]);
+  }
+
+  function renderTecnicos(){
+    var el = $("listaTecnicos");
+    if (!tecnicos.length) { el.innerHTML = '<div class="small">Nenhum técnico cadastrado.</div>'; return; }
+    el.innerHTML = tecnicos.map(function(t){
+      var lojasTxt = nomesLojas(t.lojasPermitidasIds);
+      return '<div class="item"><div>' +
+        '<strong>' + esc(t.nome) + '</strong> <span class="badge">' + esc(t.status) + '</span>' +
+        (t.matricula ? '<span class="small">Matrícula: ' + esc(t.matricula) + '</span>' : '') +
+        '<div class="small">Base fixa: <strong>' + esc(nomeBase(t.baseFixaId)) + '</strong></div>' +
+        '<div class="small">Lojas permitidas (' + lojasTxt.length + '): ' + esc(lojasTxt.join(", ") || "Nenhuma") + '</div>' +
+        '</div><button class="btn outline small" type="button" data-edit-tec="' + t.id + '">Editar</button></div>';
+    }).join("");
+    Array.prototype.forEach.call(el.querySelectorAll("[data-edit-tec]"), function(btn){
+      btn.addEventListener("click", function(){
+        var t = tecnicos.find(function(x){ return x.id === btn.getAttribute("data-edit-tec"); });
+        if (!t) return;
+        $("tecEditId").value = t.id;
+        $("tecNome").value = t.nome;
+        $("tecMatricula").value = t.matricula || "";
+        $("tecStatus").value = t.status || "Ativo";
+        popularSelectBasesECheckboxes(t.lojasPermitidasIds || []);
+        $("tecBaseFixa").value = t.baseFixaId || "";
+        $("tituloTecnico").textContent = "Editar técnico";
+        $("btnSalvarTec").textContent = "Atualizar técnico";
+      });
+    });
+  }
+
+  $("buscaLojasTec").addEventListener("input", function(){ popularSelectBasesECheckboxes(); });
+  $("btnMarcarTodas").addEventListener("click", function(){
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="lojaTec"]'), function(i){ i.checked = true; });
+  });
+  $("btnLimparLojas").addEventListener("click", function(){
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="lojaTec"]'), function(i){ i.checked = false; });
+  });
+
+  $("formTecnico").addEventListener("submit", function(e){
+    e.preventDefault();
+    var id = $("tecEditId").value;
+    var item = {
+      id: id || uid(),
+      nome: $("tecNome").value.trim(),
+      matricula: $("tecMatricula").value.trim(),
+      baseFixaId: $("tecBaseFixa").value,
+      lojasPermitidasIds: obterLojasSelecionadas(),
+      status: $("tecStatus").value
+    };
+    if (id) tecnicos = tecnicos.map(function(x){ return x.id === id ? item : x; });
+    else tecnicos.push(item);
+    gravar(KEYS.tecnicos, tecnicos);
+    resetTecForm();
+    renderTecnicos();
+    $("msgTec").textContent = id ? "Técnico atualizado." : "Técnico cadastrado.";
+  });
+  $("btnCancelarTec").addEventListener("click", resetTecForm);
+
+  carregarTudo();
+  renderBases();
+  renderLojas();
+  popularSelectBasesECheckboxes([]);
+  renderTecnicos();
+})();
+</script>
+</body>
+</html>
