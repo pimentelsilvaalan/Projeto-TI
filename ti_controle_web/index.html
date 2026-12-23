@@ -43,16 +43,16 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
 <main>
 <header>
   <h1>TI Controle</h1>
-  <p>Monitoramento de deslocamentos e atendimentos às lojas (modo teste)</p>
+  <p>Monitorização de deslocamentos e atendimentos às lojas (modo teste)</p>
 </header>
 
 <section class="card">
   <h2>Identificação do técnico</h2>
   <label for="tecnico">Nome do técnico</label>
-  <input id="tecnico" placeholder="Digite seu nome">
+  <input id="tecnico" placeholder="Digite o seu nome">
 
   <label for="ticket">Número do chamado (16 dígitos)</label>
-  <input id="ticket" inputmode="numeric" maxlength="16" placeholder="Somente números">
+  <input id="ticket" inputmode="numeric" maxlength="16" placeholder="Apenas números">
 
   <label for="base">Base de origem</label>
   <input id="base" placeholder="Digite a base">
@@ -64,7 +64,7 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
 <section class="card">
   <h2>Deslocamento e atendimento</h2>
   <div class="status" id="status">Preencha os dados para iniciar.</div>
-  <div class="small" id="gpsStats" style="margin-top:8px">Rastreamento: aguardando início.</div>
+  <div class="small" id="gpsStats" style="margin-top:8px">Rastreamento: a aguardar início.</div>
   <div id="steps"></div>
   <button id="action" type="button">Registrar saída da base</button>
   <div id="message" role="status"></div>
@@ -94,7 +94,7 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
 
 <section class="card">
   <h2>Histórico e exportação</h2>
-  <p id="historico">Nenhum atendimento salvo neste aparelho.</p>
+  <p id="historico">Nenhum atendimento guardado neste dispositivo.</p>
   <button id="btnCSV" type="button">Exportar histórico CSV</button>
 </section>
 
@@ -175,19 +175,11 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
     if (mapa || !window.L) return;
     try {
       mapa = L.map("mapa").setView([-23.52426, -46.57653], 15);
-      var voyager = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-        subdomains: "abcd",
-        attribution: "&copy; OpenStreetMap &copy; CARTO"
-      });
       var osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
         attribution: "&copy; OpenStreetMap"
       });
-      voyager.on("tileerror", function(){
-        if (!mapa.hasLayer(osm)) osm.addTo(mapa);
-      });
-      voyager.addTo(mapa);
+      osm.addTo(mapa);
       polyline = L.polyline([], { color: "#dc2626", weight: 4 }).addTo(mapa);
       camadaBandeiras = L.layerGroup().addTo(mapa);
     } catch (e) {}
@@ -352,7 +344,7 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
       return;
     }
     $("action").disabled = true;
-    mostrar("Obtendo localização GPS...");
+    mostrar("A obter localização GPS...");
 
     obterGPS().then(function(gps){
       if (!viagem) {
@@ -383,10 +375,10 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
 
       if (etapaAtual < etapas.length - 1) {
         etapaAtual++;
-        mostrar("Bandeira registrada: " + (viagem.eventos.length) + ". " + ev.etapa);
+        mostrar("Bandeira registada: " + (viagem.eventos.length) + ". " + ev.etapa);
       } else {
         concluidoEtapas = true;
-        mostrar("Chegada à Base registrada. Preencha Resultado e clique em Finalizar.");
+        mostrar("Chegada à Base registada. Preencha Resultado e clique em Finalizar.");
       }
     }).catch(function(e){
       mostrar(e.message);
@@ -482,12 +474,9 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
     var jobs = [];
 
     function buscarTile(xTile, yTile){
-      var urls = [
-        "https://a.basemaps.cartocdn.com/rastertiles/voyager/" + z + "/" + xTile + "/" + yTile + ".png",
-        "https://tile.openstreetmap.org/" + z + "/" + xTile + "/" + yTile + ".png"
-      ];
-      return fetch(urls[0], { mode: "cors" })
-        .then(function(r){ return r.ok ? r.blob() : fetch(urls[1], { mode: "cors" }).then(function(r2){ return r2.ok ? r2.blob() : Promise.reject(); }); })
+      var url = "https://tile.openstreetmap.org/" + z + "/" + xTile + "/" + yTile + ".png";
+      return fetch(url, { mode: "cors" })
+        .then(function(r){ return r.ok ? r.blob() : Promise.reject(); })
         .then(function(b){
           return new Promise(function(res, rej){
             var u = URL.createObjectURL(b);
@@ -542,7 +531,7 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
       if (!okTiles) {
         ctx.fillStyle = "#334155";
         ctx.font = "14px Arial";
-        ctx.fillText("Mapa urbano indisponível no momento — exibindo rota GPS", 16, canvas.height - 16);
+        ctx.fillText("Mapa indisponível no momento — a exibir rota GPS", 16, canvas.height - 16);
       }
       return canvas.toDataURL("image/png");
     });
@@ -550,7 +539,7 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
 
   function exportarCSV(listaCustom){
     var registros = listaCustom || lerStorage(STORAGE_KEY, []);
-    if (!registros.length) { mostrar("Não há atendimentos salvos."); return; }
+    if (!registros.length) { mostrar("Não há atendimentos guardados."); return; }
 
     var cab = ["Tecnico","Ticket","Base","Loja","DistanciaKm","Resultado","Observacao","FinalizadoEm"];
     var linhas = registros.map(function(r){
@@ -640,12 +629,12 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
     ["tecnico","ticket","base","loja","resultado","observacao"].forEach(function(id){ $(id).value = ""; });
     atualizarHistorico();
     atualizarTela();
-    mostrar("Atendimento salvo, CSV e PDF gerados.");
+    mostrar("Atendimento guardado, CSV e PDF gerados.");
   }
 
   function atualizarHistorico(){
     var lista = lerStorage(STORAGE_KEY, []);
-    $("historico").textContent = lista.length ? lista.length + " atendimento(s) salvo(s) neste aparelho." : "Nenhum atendimento salvo neste aparelho.";
+    $("historico").textContent = lista.length ? lista.length + " atendimento(s) guardado(s) neste dispositivo." : "Nenhum atendimento guardado neste dispositivo.";
   }
 
   ["tecnico","ticket","base","loja"].forEach(function(id){
