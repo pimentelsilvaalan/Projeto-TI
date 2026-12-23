@@ -27,10 +27,15 @@ button:disabled{background:#aab4c0;cursor:not-allowed}
 .step:last-child{border:0}
 .small{font-size:13px;color:#667085}
 #message{white-space:pre-wrap;margin-top:12px;font-size:14px;color:#123b66}
-#mapa{height:280px;border-radius:10px;margin-top:12px;border:1px solid #ccd4df;background:#e2e8f0}
+#mapa{height:300px;border-radius:10px;margin-top:12px;border:1px solid #ccd4df;background:#e8eef2}
 #assinaturaCanvas{width:100%;height:150px;border:1.5px dashed #9aa7b8;border-radius:8px;background:#fafbfd;touch-action:none}
 .row-btns{display:flex;gap:10px}
 .row-btns button{margin-top:8px}
+
+/* Bandeiras no mapa Leaflet */
+.flag-marker{display:inline-flex;align-items:center;gap:4px;transform:translate(-4px,-26px);white-space:nowrap;pointer-events:auto}
+.flag-pole{width:3px;height:26px;background:#111827;border-radius:2px;box-shadow:0 0 0 1px #fff}
+.flag-cloth{background:var(--flag-color,#123b66);color:#fff;font-size:11px;font-weight:700;padding:3px 7px;border-radius:0 6px 6px 0;border:1.5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3)}
 footer{text-align:center;color:#718096;font-size:13px;padding:15px}
 </style>
 </head>
@@ -108,6 +113,14 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
     "Saída da Loja",
     "Chegada à Base"
   ];
+  var coresEtapas = [
+    "#16a34a",
+    "#0284c7",
+    "#7c3aed",
+    "#d97706",
+    "#db2777",
+    "#dc2626"
+  ];
   var STORAGE_KEY = "ti_controle_registros_v3";
   var viagem = null;
   var etapaAtual = 0;
@@ -115,6 +128,7 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
   var watchId = null;
   var mapa = null;
   var polyline = null;
+  var camadaBandeiras = null;
   var marcador = null;
   var assinou = false;
   var desenhando = false;
@@ -151,16 +165,62 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
     return m / 1000;
   }
 
+  function escaparHTML(s){
+    return String(s || "").replace(/[&<>"']/g, function(ch){
+      return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[ch];
+    });
+  }
+
   function initMapa(){
     if (mapa || !window.L) return;
     try {
       mapa = L.map("mapa").setView([-23.52426, -46.57653], 15);
-      L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+      var voyager = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png", {
         maxZoom: 19,
-        attribution: "Esri"
-      }).addTo(mapa);
-      polyline = L.polyline([], { color: "#38bdf8", weight: 4 }).addTo(mapa);
+        subdomains: "abcd",
+        attribution: "&copy; OpenStreetMap &copy; CARTO"
+      });
+      var osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "&copy; OpenStreetMap"
+      });
+      voyager.on("tileerror", function(){
+        if (!mapa.hasLayer(osm)) osm.addTo(mapa);
+      });
+      voyager.addTo(mapa);
+      polyline = L.polyline([], { color: "#dc2626", weight: 4 }).addTo(mapa);
+      camadaBandeiras = L.layerGroup().addTo(mapa);
     } catch (e) {}
+  }
+
+  function criarIconeBandeira(numero, rotulo, cor){
+    return L.divIcon({
+      className: "",
+      iconSize: [0, 0],
+      iconAnchor: [0, 0],
+      html:
+        '<div class="flag-marker" style="--flag-color:' + cor + '">' +
+          '<div class="flag-pole"></div>' +
+          '<div class="flag-cloth">' + numero + ". " + escaparHTML(rotulo) + '</div>' +
+        '</div>'
+    });
+  }
+
+  function atualizarBandeirasMapa(){
+    if (!mapa || !camadaBandeiras || !window.L) return;
+    camadaBandeiras.clearLayers();
+    if (!viagem || !viagem.eventos) return;
+
+    viagem.eventos.forEach(function(ev, i){
+      if (!ev) return;
+      var cor = coresEtapas[i % coresEtapas.length];
+      var marker = L.marker([ev.latitude, ev.longitude], {
+        icon: criarIconeBandeira(i + 1, ev.etapa, cor),
+        zIndexOffset: 500 + i
+      });
+      marker.bindTooltip((i + 1) + ". " + ev.etapa + " — " + ev.dataHora);
+      marker.addTo(camadaBandeiras);
+    });
   }
 
   function atualizarMapa(){
@@ -168,8 +228,9 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
     var pts = viagem.trilha.map(function(p){ return [p.latitude, p.longitude]; });
     polyline.setLatLngs(pts);
     var ultimo = pts[pts.length - 1];
-    if (!marcador) marcador = L.circleMarker(ultimo, { radius: 8, color: "#123b66", fillOpacity: 0.9 }).addTo(mapa);
+    if (!marcador) marcador = L.circleMarker(ultimo, { radius: 7, color: "#111827", fillColor: "#ffffff", fillOpacity: 0.95 }).addTo(mapa);
     else marcador.setLatLng(ultimo);
+    atualizarBandeirasMapa();
     mapa.setView(ultimo, Math.max(mapa.getZoom(), 15));
   }
 
@@ -240,7 +301,7 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
 
     $("steps").innerHTML = etapas.map(function(nome, i){
       var ev = viagem && viagem.eventos[i];
-      return '<div class="step">' + (ev ? "✅ " : "⬜ ") + nome + (ev ? '<div class="small">' + ev.dataHora + '</div>' : '') + '</div>';
+      return '<div class="step">' + (ev ? "🚩 " : "⬜ ") + (i + 1) + ". " + nome + (ev ? '<div class="small">' + ev.dataHora + '</div>' : '') + '</div>';
     }).join("");
   }
 
@@ -322,7 +383,7 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
 
       if (etapaAtual < etapas.length - 1) {
         etapaAtual++;
-        mostrar("Etapa registrada: " + ev.etapa);
+        mostrar("Bandeira registrada: " + (viagem.eventos.length) + ". " + ev.etapa);
       } else {
         concluidoEtapas = true;
         mostrar("Chegada à Base registrada. Preencha Resultado e clique em Finalizar.");
@@ -334,22 +395,67 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
     });
   }
 
-  function gerarImagemTrajeto(trilha){
+  function desenharBandeiraCanvas(ctx, x, y, numero, rotulo, cor){
+    var alturaMastro = 26;
+    ctx.save();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x, y - alturaMastro);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#111827";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x, y - alturaMastro);
+    ctx.stroke();
+
+    var texto = numero + ". " + rotulo;
+    ctx.font = "bold 13px Arial";
+    var largura = ctx.measureText(texto).width + 14;
+    var altura = 22;
+    var bx = x + 1;
+    var by = y - alturaMastro;
+
+    ctx.fillStyle = cor;
+    ctx.fillRect(bx, by, largura, altura);
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx, by, largura, altura);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(texto, bx + 7, by + 15);
+
+    ctx.fillStyle = cor;
+    ctx.beginPath();
+    ctx.arc(x, y, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function gerarImagemTrajeto(registro){
+    var trilha = (registro && registro.trilha) || [];
+    var eventos = (registro && registro.eventos) || [];
     var canvas = document.createElement("canvas");
     canvas.width = 960;
     canvas.height = 460;
     var ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#1e293b";
+    ctx.fillStyle = "#e8eef2";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    if (!trilha || !trilha.length) return Promise.resolve(canvas.toDataURL("image/png"));
+    if (!trilha.length) return Promise.resolve(canvas.toDataURL("image/png"));
 
     var lats = trilha.map(function(p){ return p.latitude; });
     var lons = trilha.map(function(p){ return p.longitude; });
-    var minLat = Math.min.apply(null, lats) - 0.0015;
-    var maxLat = Math.max.apply(null, lats) + 0.0015;
-    var minLon = Math.min.apply(null, lons) - 0.0015;
-    var maxLon = Math.max.apply(null, lons) + 0.0015;
+    var minLat = Math.min.apply(null, lats) - 0.0018;
+    var maxLat = Math.max.apply(null, lats) + 0.0018;
+    var minLon = Math.min.apply(null, lons) - 0.0018;
+    var maxLon = Math.max.apply(null, lons) + 0.0018;
 
     var z = 16;
     var scale = 256 * Math.pow(2, z);
@@ -364,7 +470,7 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
     var p1 = proj(minLat, maxLon);
     var cx = (p0.x + p1.x) / 2;
     var cy = (p0.y + p1.y) / 2;
-    var k = Math.min((canvas.width - 60) / Math.max(p1.x - p0.x, 1), (canvas.height - 60) / Math.max(p1.y - p0.y, 1));
+    var k = Math.min((canvas.width - 80) / Math.max(p1.x - p0.x, 1), (canvas.height - 80) / Math.max(p1.y - p0.y, 1));
     function toXY(lat, lon){
       var pr = proj(lat, lon);
       return { x: canvas.width / 2 + (pr.x - cx) * k, y: canvas.height / 2 + (pr.y - cy) * k };
@@ -375,22 +481,29 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
     var okTiles = 0;
     var jobs = [];
 
+    function buscarTile(xTile, yTile){
+      var urls = [
+        "https://a.basemaps.cartocdn.com/rastertiles/voyager/" + z + "/" + xTile + "/" + yTile + ".png",
+        "https://tile.openstreetmap.org/" + z + "/" + xTile + "/" + yTile + ".png"
+      ];
+      return fetch(urls[0], { mode: "cors" })
+        .then(function(r){ return r.ok ? r.blob() : fetch(urls[1], { mode: "cors" }).then(function(r2){ return r2.ok ? r2.blob() : Promise.reject(); }); })
+        .then(function(b){
+          return new Promise(function(res, rej){
+            var u = URL.createObjectURL(b);
+            var img = new Image();
+            img.onload = function(){ URL.revokeObjectURL(u); res(img); };
+            img.onerror = function(){ URL.revokeObjectURL(u); rej(); };
+            img.src = u;
+          });
+        });
+    }
+
     for (var tx = tx0; tx <= tx1; tx++) {
       for (var ty = ty0; ty <= ty1; ty++) {
         (function(xTile, yTile){
-          var url = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/" + z + "/" + yTile + "/" + xTile;
           jobs.push(
-            fetch(url, { mode: "cors" })
-              .then(function(r){ return r.ok ? r.blob() : Promise.reject(); })
-              .then(function(b){
-                return new Promise(function(res, rej){
-                  var u = URL.createObjectURL(b);
-                  var img = new Image();
-                  img.onload = function(){ URL.revokeObjectURL(u); res(img); };
-                  img.onerror = function(){ URL.revokeObjectURL(u); rej(); };
-                  img.src = u;
-                });
-              })
+            buscarTile(xTile, yTile)
               .then(function(img){
                 var dx = canvas.width / 2 + (xTile * 256 - cx) * k;
                 var dy = canvas.height / 2 + (yTile * 256 - cy) * k;
@@ -404,8 +517,10 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
     }
 
     return Promise.all(jobs).then(function(){
-      ctx.strokeStyle = "#38bdf8";
-      ctx.lineWidth = 5;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+      ctx.lineWidth = 8;
       ctx.beginPath();
       trilha.forEach(function(p, i){
         var xy = toXY(p.latitude, p.longitude);
@@ -414,10 +529,20 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
       });
       ctx.stroke();
 
+      ctx.strokeStyle = "#dc2626";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      eventos.forEach(function(ev, i){
+        if (!ev) return;
+        var xy = toXY(ev.latitude, ev.longitude);
+        desenharBandeiraCanvas(ctx, xy.x, xy.y, i + 1, ev.etapa, coresEtapas[i % coresEtapas.length]);
+      });
+
       if (!okTiles) {
-        ctx.fillStyle = "#f8fafc";
+        ctx.fillStyle = "#334155";
         ctx.font = "14px Arial";
-        ctx.fillText("Satélite indisponível no momento — exibindo rota GPS", 16, canvas.height - 16);
+        ctx.fillText("Mapa urbano indisponível no momento — exibindo rota GPS", 16, canvas.height - 16);
       }
       return canvas.toDataURL("image/png");
     });
@@ -501,7 +626,7 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
     gravarStorage(STORAGE_KEY, lista);
 
     exportarCSV(lista);
-    gerarImagemTrajeto(reg.trilha).then(function(img){
+    gerarImagemTrajeto(reg).then(function(img){
       gerarPDF(reg, img);
     });
 
@@ -509,6 +634,7 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
     etapaAtual = 0;
     concluidoEtapas = false;
     if (polyline) polyline.setLatLngs([]);
+    if (camadaBandeiras) camadaBandeiras.clearLayers();
     limparAssinatura();
     $("gpsStats").textContent = "Rastreamento: finalizado.";
     ["tecnico","ticket","base","loja","resultado","observacao"].forEach(function(id){ $(id).value = ""; });
