@@ -40,31 +40,31 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
 <header>
   <div>
     <h1>TI Controle</h1>
-    <p>Monitoramento de deslocamentos e atendimentos às lojas</p>
+    <p>Monitorização de deslocamentos e atendimentos às lojas</p>
   </div>
-  <button id="btnLogout" class="logout-btn hidden" onclick="sair()">Sair</button>
+  <button id="btnLogout" type="button" class="logout-btn hidden" onclick="sair()">Sair</button>
 </header>
 
 <section id="loginScreen" class="card">
   <h2>Acesso ao portal (modo teste)</h2>
-  <p class="small">Usuário e senha de desenvolvimento: <strong>admin</strong> / <strong>admin</strong>.</p>
-  <form onsubmit="fazerLogin(event)">
-    <label for="loginUser">Usuário</label>
+  <p class="small">Utilizador e palavra-passe de desenvolvimento: <strong>admin</strong> / <strong>admin</strong>.</p>
+  <form id="loginForm" novalidate onsubmit="fazerLogin(event)">
+    <label for="loginUser">Utilizador</label>
     <input id="loginUser" autocomplete="username" required placeholder="admin">
-    <label for="loginPass">Senha</label>
+    <label for="loginPass">Palavra-passe</label>
     <input id="loginPass" type="password" autocomplete="current-password" required placeholder="admin">
-    <button type="submit">Entrar</button>
+    <button type="submit" onclick="fazerLogin(event)">Entrar</button>
   </form>
   <div id="loginMsg" class="small" style="color:#b42318;margin-top:10px"></div>
 </section>
 
-<div id="appScreen" class="hidden">
+<div id="appScreen" class="hidden" style="display:none">
   <section class="card">
     <h2>Identificação do técnico</h2>
     <label for="tecnico">Nome do técnico</label>
-    <input id="tecnico" placeholder="Digite seu nome">
+    <input id="tecnico" placeholder="Digite o seu nome">
     <label for="ticket">Número do chamado (16 dígitos)</label>
-    <input id="ticket" inputmode="numeric" maxlength="16" placeholder="Somente números">
+    <input id="ticket" inputmode="numeric" maxlength="16" placeholder="Apenas números">
     <label for="base">Base de origem</label>
     <input id="base" placeholder="Digite a base">
     <label for="loja">Loja de destino</label>
@@ -74,9 +74,9 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
   <section class="card">
     <h2>Deslocamento e atendimento</h2>
     <div class="status" id="status">Preencha os dados para iniciar.</div>
-    <div class="small" id="gpsStats" style="margin-top:8px">Rastreamento: aguardando início.</div>
+    <div class="small" id="gpsStats" style="margin-top:8px">Rastreamento: a aguardar início.</div>
     <div id="steps"></div>
-    <button id="action" onclick="registrarEtapa()">Registrar saída da base</button>
+    <button id="action" type="button" onclick="registrarEtapa()">Registrar saída da base</button>
     <div id="message" role="status"></div>
     <div id="mapa"></div>
   </section>
@@ -99,13 +99,13 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
       <button type="button" class="outline" onclick="limparAssinatura()">Limpar assinatura</button>
     </div>
 
-    <button class="secondary" onclick="finalizar()">Finalizar, enviar trajeto, gerar PDF e CSV</button>
+    <button type="button" class="secondary" onclick="finalizar()">Finalizar, enviar trajeto, gerar PDF e CSV</button>
   </section>
 
   <section class="card">
     <h2>Histórico e exportação</h2>
-    <p id="historico">Nenhum atendimento salvo neste aparelho.</p>
-    <button onclick="exportarCSV()">Exportar histórico CSV</button>
+    <p id="historico">Nenhum atendimento guardado neste dispositivo.</p>
+    <button type="button" onclick="exportarCSV()">Exportar histórico CSV</button>
   </section>
 </div>
 
@@ -146,44 +146,182 @@ let desenhando = false;
 
 const $ = id => document.getElementById(id);
 
-function mostrar(msg){ $("message").textContent = msg; }
+function mostrar(msg){
+  const el = $("message");
+  if (el) el.textContent = msg;
+}
 
 function fazerLogin(e){
-  e.preventDefault();
-  if ($("loginUser").value.trim() === "admin" && $("loginPass").value === "admin") {
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify({ usuario: "admin", desde: Date.now() }));
+  if (e && typeof e.preventDefault === "function") e.preventDefault();
+  const usuario = ($("loginUser").value || "").trim().toLowerCase();
+  const senha = $("loginPass").value || "";
+
+  if (usuario === "admin" && senha === "admin") {
+    window.__tiAuthOk = true;
+    try {
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify({ usuario: "admin", desde: Date.now() }));
+    } catch (_) {}
     $("loginMsg").textContent = "";
     aplicarEstadoAuth();
   } else {
-    $("loginMsg").textContent = "Usuário ou senha inválidos.";
+    $("loginMsg").textContent = "Utilizador ou palavra-passe inválidos. Utilize admin / admin.";
   }
 }
 
 function sair(){
-  sessionStorage.removeItem(SESSION_KEY);
+  window.__tiAuthOk = false;
+  try { sessionStorage.removeItem(SESSION_KEY); } catch (_) {}
   aplicarEstadoAuth();
 }
 
 function aplicarEstadoAuth(){
-  const logado = Boolean(sessionStorage.getItem(SESSION_KEY));
-  $("loginScreen").classList.toggle("hidden", logado);
-  $("appScreen").classList.toggle("hidden", !logado);
-  $("btnLogout").classList.toggle("hidden", !logado);
+  let logado = Boolean(window.__tiAuthOk);
+  try {
+    if (!logado && sessionStorage.getItem(SESSION_KEY)) logado = true;
+  } catch (_) {}
+
+  const loginEl = $("loginScreen");
+  const appEl = $("appScreen");
+  const logoutEl = $("btnLogout");
+
+  if (loginEl) {
+    loginEl.classList.toggle("hidden", logado);
+    loginEl.style.display = logado ? "none" : "block";
+  }
+  if (appEl) {
+    appEl.classList.toggle("hidden", !logado);
+    appEl.style.display = logado ? "block" : "none";
+  }
+  if (logoutEl) {
+    logoutEl.classList.toggle("hidden", !logado);
+    logoutEl.style.display = logado ? "inline-block" : "none";
+  }
+
   if (logado) {
-    initMapa();
-    initAssinatura();
-    restaurarViagemAtiva();
-    atualizarTela();
-    atualizarHistorico();
+    try { initMapa(); } catch (err) { console.warn("Mapa indisponível:", err); }
+    try { initAssinatura(); } catch (err) { console.warn("Assinatura indisponível:", err); }
+    try { restaurarViagemAtiva(); } catch (err) { console.warn("Restauração indisponível:", err); }
+    try { atualizarTela(); } catch (err) { console.warn("Tela indisponível:", err); }
+    try { atualizarHistorico(); } catch (err) { console.warn("Histórico indisponível:", err); }
+    if (mapa) setTimeout(() => mapa.invalidateSize(), 150);
   }
 }
 
 function initAssinatura(){
   const canvas = $("assinaturaCanvas");
+  if (!canvas || canvas.dataset.bound === "1") return;
+  canvas.dataset.bound = "1";
   const ctx = canvas.getContext("2d");
   ctx.lineWidth = 2.5;
   ctx.lineCap = "round";
   ctx.strokeStyle = "#123b66";
 
   const pos = e => {
-    const r = canvas
+    const r = canvas.getBoundingClientRect();
+    const src = e.touches ? e.touches[0] : e;
+    return {
+      x: (src.clientX - r.left) * (canvas.width / Math.max(r.width, 1)),
+      y: (src.clientY - r.top) * (canvas.height / Math.max(r.height, 1))
+    };
+  };
+
+  const start = e => {
+    e.preventDefault();
+    desenhando = true;
+    assinou = true;
+    const p = pos(e);
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+  };
+
+  const move = e => {
+    if (!desenhando) return;
+    e.preventDefault();
+    const p = pos(e);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+  };
+
+  const end = () => { desenhando = false; };
+
+  canvas.onmousedown = start;
+  canvas.onmousemove = move;
+  window.addEventListener("mouseup", end);
+  canvas.ontouchstart = start;
+  canvas.ontouchmove = move;
+  window.addEventListener("touchend", end);
+}
+
+function limparAssinatura(){
+  const canvas = $("assinaturaCanvas");
+  if (!canvas) return;
+  canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+  assinou = false;
+}
+
+function initMapa(){
+  if (mapa || !window.L) return;
+  mapa = L.map("mapa").setView([-23.52426, -46.57653], 16);
+  L.tileLayer(
+    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    {
+      maxZoom: 19,
+      crossOrigin: true,
+      attribution: "Tiles &copy; Esri"
+    }
+  ).addTo(mapa);
+  polyline = L.polyline([], { color: "#38bdf8", weight: 4 }).addTo(mapa);
+}
+
+function atualizarMapaTrilha(){
+  if (!mapa || !viagem) return;
+  const coords = viagem.trilha.map(p => [p.latitude, p.longitude]);
+  polyline.setLatLngs(coords);
+  if (coords.length) {
+    const ultimo = coords[coords.length - 1];
+    if (!marcadorAtual) {
+      marcadorAtual = L.circleMarker(ultimo, { radius: 8, color: "#123b66", fillOpacity: 0.9 }).addTo(mapa);
+    } else {
+      marcadorAtual.setLatLng(ultimo);
+    }
+    mapa.setView(ultimo, Math.max(mapa.getZoom(), 15));
+  }
+}
+
+function distanciaMetros(a, b){
+  const R = 6371000;
+  const toRad = d => d * Math.PI / 180;
+  const dLat = toRad(b.latitude - a.latitude);
+  const dLon = toRad(b.longitude - a.longitude);
+  const h = Math.sin(dLat/2)**2 + Math.cos(toRad(a.latitude)) * Math.cos(toRad(b.latitude)) * Math.sin(dLon/2)**2;
+  return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+function distanciaTotalKm(trilha){
+  if (!trilha || trilha.length < 2) return 0;
+  let metros = 0;
+  for (let i = 1; i < trilha.length; i++) metros += distanciaMetros(trilha[i-1], trilha[i]);
+  return metros / 1000;
+}
+
+function obterGPS(){
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error("Navegador sem suporte a GPS."));
+    navigator.geolocation.getCurrentPosition(
+      pos => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude, precisao: pos.coords.accuracy }),
+      err => reject(new Error(err.code === 1 ? "Permita o acesso ao GPS." : "Falha ao obter GPS.")),
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }
+    );
+  });
+}
+
+function iniciarRastreamentoContinuo(){
+  if (watchId !== null || !navigator.geolocation) return;
+  watchId = navigator.geolocation.watchPosition(
+    pos => {
+      if (!viagem || viagem.status === "finalizado") return;
+      const ponto = {
+        timestamp: new Date().toISOString(),
+        dataHora: new Date().toLocaleString("pt-BR"),
+        latitude: pos.coords.latitude,
+        longitude: pos.
