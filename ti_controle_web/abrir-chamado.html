@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123b66">
+<link rel="icon" href="data:,">
+<title>TI Controle v4.0 — Abrir Chamado (CSC)</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:16px;font-family:Arial,sans-serif;background:#f1f4f8;color:#202b38}
+main{max-width:820px;margin:auto}
+header{background:#123b66;color:#fff;padding:20px;border-radius:14px;margin-bottom:16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+header h1{margin:0;font-size:22px}
+header p{margin:4px 0 0;font-size:13px;opacity:.92}
+.nav{display:flex;flex-wrap:wrap;gap:8px}
+.btn{display:inline-block;text-decoration:none;border:0;border-radius:8px;padding:10px 14px;font-size:14px;font-weight:bold;cursor:pointer;background:#123b66;color:#fff}
+.btn.outline{background:#fff;color:#123b66;border:1.5px solid #123b66}
+.btn.secondary{background:#526579}
+.card{background:#fff;padding:18px;border-radius:12px;margin-bottom:15px;box-shadow:0 2px 8px #0001}
+h2{margin:0 0 12px;font-size:18px;color:#123b66}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+label{display:block;font-weight:bold;font-size:13px;margin:10px 0 5px;color:#334155}
+input,select,textarea{width:100%;padding:11px;border:1px solid #ccd4df;border-radius:8px;font-size:15px;background:#fff}
+input[readonly]{background:#f8fafc;color:#475569}
+.alerta{margin-top:10px;padding:10px 12px;border-radius:8px;font-size:13px;background:#fef3c7;color:#92400e;display:none}
+.msg{margin-top:12px;font-size:14px;font-weight:bold;color:#0f766e;min-height:20px}
+.lista{display:grid;gap:10px}
+.item{border:1px solid #dce3ec;border-radius:10px;padding:12px 14px;background:#fafbfd}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:bold;background:#eaf1f8;color:#123b66;margin-left:6px}
+.badge.disp{background:#dcfce7;color:#166534}
+.badge.ocup{background:#fee2e2;color:#991b1b}
+.small{font-size:13px;color:#667085}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Abertura e Despacho de Chamado</h1>
+      <p>Registro exclusivo de chamado CSC, contato da loja e direcionamento ao volante</p>
+    </div>
+    <div class="nav">
+      <a class="btn outline" href="./historico.html">Histórico</a>
+      <a class="btn outline" href="./login.html">Trocar perfil</a>
+    </div>
+  </header>
+
+  <section class="card">
+    <h2>Novo chamado</h2>
+    <form id="formChamado">
+      <div class="grid">
+        <div>
+          <label for="ticket">Número do ticket CSC (16 dígitos)</label>
+          <input id="ticket" inputmode="numeric" maxlength="16" required placeholder="Somente números">
+        </div>
+        <div>
+          <label for="aberturaEm">Data e hora de abertura (automática)</label>
+          <input id="aberturaEm" readonly>
+        </div>
+        <div>
+          <label for="setor">Setor com problema</label>
+          <select id="setor" required>
+            <option value="">Selecione</option>
+            <option value="PDV / Frente de Caixa">PDV / Frente de Caixa</option>
+            <option value="Self-Checkout">Self-Checkout</option>
+            <option value="Rede / Link / Wi-Fi">Rede / Link / Wi-Fi</option>
+            <option value="Balanças / Etiquetadoras">Balanças / Etiquetadoras</option>
+            <option value="Servidor / CFTV">Servidor / CFTV</option>
+            <option value="Outro">Outro</option>
+          </select>
+        </div>
+        <div>
+          <label for="lojaSelect">Loja</label>
+          <select id="lojaSelect" required></select>
+        </div>
+        <div>
+          <label for="contatoLoja">Nome do contato na loja</label>
+          <input id="contatoLoja" required placeholder="Ex.: Mariana Souza (Gerente)">
+        </div>
+        <div>
+          <label for="telefoneLoja">Telefone da loja para comunicação</label>
+          <input id="telefoneLoja" type="tel" required placeholder="(11) 99999-9999">
+        </div>
+      </div>
+
+      <hr style="border:0;border-top:1px solid #e2e8f0;margin:16px 0">
+
+      <h2>Direcionamento ao volante (opcional)</h2>
+      <div class="grid">
+        <div>
+          <label for="volanteSelect">Volante</label>
+          <select id="volanteSelect">
+            <option value="">Deixar em aberto (sem direcionar)</option>
+          </select>
+        </div>
+        <div>
+          <label for="contatoVolante">Contato do volante</label>
+          <input id="contatoVolante" placeholder="Preenchido ao selecionar volante">
+        </div>
+      </div>
+      <div class="alerta" id="alertaAptidao"></div>
+
+      <label for="observacoes">Observações</label>
+      <textarea id="observacoes" rows="3" placeholder="Detalhes do defeito, equipamentos afetados, restrições de acesso..."></textarea>
+
+      <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:14px">
+        <button class="btn" type="submit">Salvar chamado</button>
+        <button class="btn secondary" type="button" id="btnLimpar">Limpar</button>
+      </div>
+      <div class="msg" id="msg"></div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Chamados abertos / despachados (fila local de homologação)</h2>
+    <div class="lista" id="listaChamados"></div>
+  </section>
+</main>
+
+<script>
+(function(){
+  var CHAMADOS_KEY = "ti_controle_chamados_v4";
+  var CAD_KEYS = {
+    bases: "ti_controle_bases_v4",
+    lojas: "ti_controle_lojas_v4",
+    tecnicos: "ti_controle_tecnicos_v4"
+  };
+
+  var sessao = {};
+  try { sessao = JSON.parse(sessionStorage.getItem("ti_sessao_v4") || "{}"); } catch (e) {}
+  if (sessao.role === "volante") {
+    window.location.href = "./index.html";
+    return;
+  }
+
+  function $(id){ return document.getElementById(id); }
+  function ler(k){
+    try { var d = JSON.parse(localStorage.getItem(k) || "[]"); return Array.isArray(d) ? d : []; }
+    catch (e) { return []; }
+  }
+  function gravar(k, v){
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {}
+  }
+  function esc(s){
+    return String(s || "").replace(/[&<>"']/g, function(ch){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch];
+    });
+  }
+
+  var bases = ler(CAD_KEYS.bases);
+  var lojas = ler(CAD_KEYS.lojas);
+  var tecnicos = ler(CAD_KEYS.tecnicos);
+
+  function atualizarHoraAbertura(){
+    $("aberturaEm").value = new Date().toLocaleString("pt-BR");
+  }
+
+  function popularSelects(){
+    $("lojaSelect").innerHTML = '<option value="">Selecione a loja</option>' + lojas.map(function(l){
+      return '<option value="' + esc(l.id) + '">' + esc(l.nome) + (l.codigo ? ' (' + esc(l.codigo) + ')' : '') + '</option>';
+    }).join("");
+
+    $("volanteSelect").innerHTML = '<option value="">Deixar em aberto (sem direcionar)</option>' + tecnicos.map(function(t){
+      var presenca = t.presenca || (t.status === "Ativo" ? "online" : "offline");
+      return '<option value="' + esc(t.id) + '">' + esc(t.nome) + ' — ' + presenca + '</option>';
+    }).join("");
+  }
+
+  function validarAptidao(){
+    var alerta = $("alertaAptidao");
+    var lojaId = $("lojaSelect").value;
+    var tecId = $("volanteSelect").value;
+    var tec = tecnicos.find(function(t){ return t.id === tecId; });
+
+    if (tec && tec.telefone) {
+      $("contatoVolante").value = tec.telefone;
+    }
+
+    if (!tec || !lojaId) {
+      alerta.style.display = "none";
+      return;
+    }
+
+    var msgs = [];
+    var presenca = tec.presenca || "online";
+    if (presenca === "offline") msgs.push("Volante está offline (folga).");
+    if (presenca === "em_atendimento") msgs.push("Volante já está em atendimento.");
+    var permitidas = tec.lojasPermitidasIds || [];
+    if (permitidas.length && permitidas.indexOf(lojaId) === -1) {
+      msgs.push("Esta loja não está na lista de lojas permitidas do volante.");
+    }
+
+    if (msgs.length) {
+      alerta.textContent = "Atenção: " + msgs.join(" ");
+      alerta.style.display = "block";
+    } else {
+      alerta.style.display = "none";
+    }
+  }
+
+  function renderChamados(){
+    var lista = ler(CHAMADOS_KEY).slice().reverse();
+    var el = $("listaChamados");
+    if (!lista.length) {
+      el.innerHTML = '<div class="small">Nenhum chamado registrado nesta sessão local.</div>';
+      return;
+    }
+    el.innerHTML = lista.map(function(c){
+      var badgeCls = c.status === "despachado" ? "disp" : "";
+      return '<div class="item">' +
+        '<div><strong>Ticket ' + esc(c.ticket) + '</strong> — ' + esc(c.lojaNome) +
+        '<span class="badge ' + badgeCls + '">' + esc(c.status) + '</span>' +
+        '<div class="small">Setor: ' + esc(c.setor) + ' • Contato loja: ' + esc(c.contatoLoja) + ' (' + esc(c.telefoneLoja) + ')</div>' +
+        '<div class="small">Volante: ' + esc(c.volanteNome || "Não direcionado") + (c.contatoVolante ? ' (' + esc(c.contatoVolante) + ')' : '') + ' • Abertura: ' + esc(c.aberturaEm) + '</div>' +
+        '</div></div>';
+    }).join("");
+  }
+
+  $("lojaSelect").addEventListener("change", function(){
+    var l = lojas.find(function(x){ return x.id === $("lojaSelect").value; });
+    if (l && l.telefone && !$("telefoneLoja").value) $("telefoneLoja").value = l.telefone;
+    if (l && l.contato && !$("contatoLoja").value) $("contatoLoja").value = l.contato;
+    validarAptidao();
+  });
+
+  $("volanteSelect").addEventListener("change", validarAptidao);
+
+  $("btnLimpar").addEventListener("click", function(){
+    $("formChamado").reset();
+    $("alertaAptidao").style.display = "none";
+    $("msg").textContent = "";
+    atualizarHoraAbertura();
+  });
+
+  $("formChamado").addEventListener("submit", function(e){
+    e.preventDefault();
+    var ticket = ($("ticket").value || "").replace(/\D/g, "");
+    if (!/^\d{16}$/.test(ticket)) {
+      $("msg").textContent = "O ticket CSC deve ter exatamente 16 dígitos numéricos.";
+      return;
+    }
+
+    var loja = lojas.find(function(x){ return x.id === $("lojaSelect").value; });
+    var tec = tecnicos.find(function(x){ return x.id === $("volanteSelect").value; });
+    var base = bases.find(function(x){ return tec && x.id === tec.baseFixaId; });
+
+    var novo = {
+      id: "ch_" + Date.now().toString(36),
+      ticket: ticket,
+      aberturaEm: new Date().toLocaleString("pt-BR"),
+      aberturaIso: new Date().toISOString(),
+      abertoPorRole: sessao.role || "tecnico",
+      abertoPorUsuario: sessao.usuario || "csc",
+      setor: $("setor").value,
+      lojaId: loja ? loja.id : "",
+      lojaNome: loja ? loja.nome : "",
+      baseId: base ? base.id : "",
+      baseNome: base ? base.nome : "",
+      contatoLoja: $("contatoLoja").value.trim(),
+      telefoneLoja: $("telefoneLoja").value.trim(),
+      volanteId: tec ? tec.id : "",
+      volanteNome: tec ? tec.nome : "",
+      contatoVolante: $("contatoVolante").value.trim(),
+      observacoes: $("observacoes").value.trim(),
+      status: tec ? "despachado" : "aberto"
+    };
+
+    var chamados = ler(CHAMADOS_KEY);
+    chamados.push(novo);
+    gravar(CHAMADOS_KEY, chamados);
+
+    if (tec) {
+      tecnicos = tecnicos.map(function(t){
+        if (t.id !== tec.id) return t;
+        return Object.assign({}, t, { presenca: "em_atendimento", chamadoAtivoId: novo.id });
+      });
+      gravar(CAD_KEYS.tecnicos, tecnicos);
+      popularSelects();
+    }
+
+    $("msg").textContent = tec
+      ? "Chamado " + ticket + " direcionado para " + tec.nome + " (presença: em_atendimento)."
+      : "Chamado " + ticket + " salvo em aberto.";
+
+    $("ticket").value = "";
+    $("observacoes").value = "";
+    $("alertaAptidao").style.display = "none";
+    atualizarHoraAbertura();
+    renderChamados();
+  });
+
+  atualizarHoraAbertura();
+  popularSelects();
+  renderChamados();
+})();
+</script>
+</body>
+</html>
