@@ -261,6 +261,18 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
     } catch (e) {}
   }
 
+  function limparMapa(){
+    if (polyline) polyline.setLatLngs([]);
+    if (camadaBandeiras) camadaBandeiras.clearLayers();
+    if (marcador && mapa) {
+      mapa.removeLayer(marcador);
+      marcador = null;
+    }
+    if (mapa) {
+      try { mapa.setView([-23.52426, -46.57653], 15); } catch (e) {}
+    }
+  }
+
   function criarIconeBandeira(numero, rotulo, cor){
     return L.divIcon({
       className: "",
@@ -486,6 +498,37 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
     gravarStorage(STORAGE_KEY, lista);
   }
 
+  function resetarTudo(){
+    // Estado interno
+    viagem = null;
+    etapaAtual = 0;
+    concluidoEtapas = false;
+    pararWatch();
+
+    // Campos de identificação
+    $("tecnico").value = "";
+    $("ticket").value = "";
+    $("base").value = "";
+    $("loja").value = "";
+    if ($("tecnicoCadastro")) $("tecnicoCadastro").value = "";
+    if ($("vinculoInfo")) $("vinculoInfo").textContent = "";
+
+    // Resultado e assinatura
+    $("resultado").value = "";
+    $("observacao").value = "";
+    limparAssinatura();
+
+    // Mensagens e GPS
+    $("gpsStats").textContent = "Rastreamento: a aguardar início.";
+    mostrar("");
+
+    // Mapa
+    limparMapa();
+
+    // Tela
+    atualizarTela();
+  }
+
   function finalizar(){
     if (!viagem || !concluidoEtapas) return;
 
@@ -572,18 +615,10 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
     }
 
     salvarRegistro(registro);
-    mostrar("Atendimento finalizado e salvo com sucesso.");
 
-    // Reset
-    viagem = null;
-    etapaAtual = 0;
-    concluidoEtapas = false;
-    pararWatch();
-    limparAssinatura();
-    $("resultado").value = "";
-    $("observacao").value = "";
-    $("gpsStats").textContent = "Rastreamento: a aguardar início.";
-    atualizarTela();
+    // Limpa tudo e deixa pronto para o próximo atendimento
+    resetarTudo();
+    mostrar("Atendimento finalizado e salvo. Pronto para iniciar um novo.");
   }
 
   // ========== Inicialização ==========
