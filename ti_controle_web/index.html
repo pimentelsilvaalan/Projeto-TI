@@ -33,12 +33,12 @@ button:disabled{background:#aab4c0;cursor:not-allowed}
 #assinaturaCanvas{width:100%;height:150px;border:1.5px dashed #9aa7b8;border-radius:8px;background:#fafbfd;touch-action:none}
 .row-btns{display:flex;gap:10px}
 .row-btns button{margin-top:8px}
+
+/* Bandeiras no mapa Leaflet */
 .flag-marker{display:inline-flex;align-items:center;gap:4px;transform:translate(-4px,-26px);white-space:nowrap;pointer-events:auto}
 .flag-pole{width:3px;height:26px;background:#111827;border-radius:2px;box-shadow:0 0 0 1px #fff}
 .flag-cloth{background:var(--flag-color,#123b66);color:#fff;font-size:11px;font-weight:700;padding:3px 7px;border-radius:0 6px 6px 0;border:1.5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3)}
 footer{text-align:center;color:#718096;font-size:13px;padding:15px}
-.nav-links{display:flex;flex-direction:column;gap:10px;margin-top:8px}
-.hint{font-size:12px;color:#667085;margin-top:4px}
 </style>
 </head>
 <body>
@@ -60,18 +60,17 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
   </div>
 
   <label for="tecnico">Nome do técnico</label>
-  <input id="tecnico" placeholder="Digite o seu nome" autocomplete="name">
+  <input id="tecnico" placeholder="Digite o seu nome">
 
   <label for="ticket">Número do chamado (16 dígitos)</label>
-  <input id="ticket" inputmode="numeric" maxlength="20" placeholder="Apenas números" autocomplete="off">
-  <div class="hint" id="ticketHint">Digite exatamente 16 números</div>
+  <input id="ticket" inputmode="numeric" maxlength="16" placeholder="Apenas números">
 
   <label for="base">Base de origem</label>
-  <input id="base" list="listaBasesDatalist" placeholder="Digite a base" autocomplete="off">
+  <input id="base" list="listaBasesDatalist" placeholder="Digite a base">
   <datalist id="listaBasesDatalist"></datalist>
 
   <label for="loja">Loja de destino</label>
-  <input id="loja" list="listaLojasDatalist" placeholder="Digite a loja" autocomplete="off">
+  <input id="loja" list="listaLojasDatalist" placeholder="Digite a loja">
   <datalist id="listaLojasDatalist"></datalist>
 </section>
 
@@ -114,11 +113,11 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
 </section>
 
 <section class="card">
-  <h2>Navegação</h2>
-  <div class="nav-links">
-    <a class="btn-link" href="./historico.html">Abrir histórico de chamados (mapa e detalhes)</a>
-    <a class="btn-link slate" href="./cadastros.html">Cadastros (bases, lojas e técnicos)</a>
-  </div>
+  <h2>Histórico e exportação</h2>
+  <p id="historico">Nenhum atendimento guardado neste dispositivo.</p>
+  <button id="btnCSV" type="button">Exportar histórico CSV</button>
+  <a class="btn-link" href="./historico.html">Abrir histórico de chamados (mapa e detalhes)</a>
+  <a class="btn-link slate" href="./cadastros.html">Cadastros (bases, lojas e técnicos)</a>
 </section>
 
 <footer>TI Controle Web</footer>
@@ -200,10 +199,6 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
     });
   }
 
-  function ticketDigits(){
-    return ($("ticket").value || "").replace(/\D/g, "");
-  }
-
   function initCadastrosAtalho(){
     cadBases = lerStorage(CAD_KEYS.bases, []);
     cadLojas = lerStorage(CAD_KEYS.lojas, []);
@@ -232,7 +227,6 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
       var tec = cadTecnicos.find(function(t){ return t.id === id; });
       if (!tec) {
         $("vinculoInfo").textContent = "";
-        atualizarTela();
         return;
       }
       $("tecnico").value = tec.nome;
@@ -259,25 +253,14 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
     if (mapa || !window.L) return;
     try {
       mapa = L.map("mapa").setView([-23.52426, -46.57653], 15);
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      var osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
         attribution: "&copy; OpenStreetMap"
-      }).addTo(mapa);
+      });
+      osm.addTo(mapa);
       polyline = L.polyline([], { color: "#dc2626", weight: 4 }).addTo(mapa);
       camadaBandeiras = L.layerGroup().addTo(mapa);
     } catch (e) {}
-  }
-
-  function limparMapa(){
-    if (polyline) polyline.setLatLngs([]);
-    if (camadaBandeiras) camadaBandeiras.clearLayers();
-    if (marcador && mapa) {
-      mapa.removeLayer(marcador);
-      marcador = null;
-    }
-    if (mapa) {
-      try { mapa.setView([-23.52426, -46.57653], 15); } catch (e) {}
-    }
   }
 
   function criarIconeBandeira(numero, rotulo, cor){
@@ -357,40 +340,17 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
     assinou = false;
   }
 
-  function obterAssinaturaDataUrl(){
-    var c = $("assinaturaCanvas");
-    if (!c || !assinou) return null;
-    return c.toDataURL("image/png");
-  }
-
   function camposValidos(){
-    var dig = ticketDigits();
+    var ticket = ($("ticket").value || "").replace(/\D/g, "");
     return Boolean(
       ($("tecnico").value || "").trim() &&
-      dig.length === 16 &&
+      /^\d{16}$/.test(ticket) &&
       ($("base").value || "").trim() &&
       ($("loja").value || "").trim()
     );
   }
 
-  function motivoIncompleto(){
-    var faltas = [];
-    if (!($("tecnico").value || "").trim()) faltas.push("nome do técnico");
-    var dig = ticketDigits();
-    if (dig.length !== 16) faltas.push("ticket com 16 dígitos (atual: " + dig.length + ")");
-    if (!($("base").value || "").trim()) faltas.push("base");
-    if (!($("loja").value || "").trim()) faltas.push("loja");
-    return faltas.length ? ("Falta: " + faltas.join(", ")) : "";
-  }
-
   function atualizarTela(){
-    var dig = ticketDigits();
-    if ($("ticketHint")) {
-      $("ticketHint").textContent = dig.length === 16
-        ? "Ticket OK (" + dig.length + " dígitos)"
-        : "Digite exatamente 16 números (atual: " + dig.length + ")";
-    }
-
     var ok = camposValidos();
     var actionBtn = $("action");
     var finalBtn = $("btnFinalizar");
@@ -398,19 +358,14 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
     var stepsEl = $("steps");
 
     if (!viagem) {
-      if (ok) {
-        statusEl.textContent = "Pronto para iniciar — clique em Registrar saída da base.";
-        mostrar("");
-      } else {
-        statusEl.textContent = "Preencha os dados para iniciar.";
-        var m = motivoIncompleto();
-        if (m) mostrar(m);
-      }
+      statusEl.textContent = ok
+        ? "Pronto para iniciar — clique em Registrar saída da base."
+        : "Preencha os dados para iniciar.";
       actionBtn.textContent = "Registrar saída da base";
       actionBtn.disabled = !ok;
       finalBtn.disabled = true;
     } else if (concluidoEtapas) {
-      statusEl.textContent = "6 etapas concluídas — preencha Resultado, assine e clique em Finalizar.";
+      statusEl.textContent = "6 etapas concluídas — preencha Resultado e clique em Finalizar.";
       actionBtn.textContent = "Etapas concluídas";
       actionBtn.disabled = true;
       finalBtn.disabled = false;
@@ -474,8 +429,7 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
 
   function registrarEtapa(){
     if (!viagem && !camposValidos()) {
-      mostrar(motivoIncompleto() || "Preencha todos os campos.");
-      atualizarTela();
+      mostrar("Preencha todos os campos (ticket com exatamente 16 dígitos).");
       return;
     }
     $("action").disabled = true;
@@ -485,7 +439,7 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
       if (!viagem) {
         viagem = {
           tecnico: $("tecnico").value.trim(),
-          ticket: ticketDigits(),
+          ticket: $("ticket").value.replace(/\D/g, ""),
           base: $("base").value.trim(),
           loja: $("loja").value.trim(),
           eventos: [],
@@ -513,7 +467,7 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
         mostrar("Bandeira registada: " + (viagem.eventos.length) + ". " + ev.etapa);
       } else {
         concluidoEtapas = true;
-        mostrar("Chegada à Base registada. Preencha Resultado, assine e clique em Finalizar.");
+        mostrar("Chegada à Base registada. Preencha Resultado e clique em Finalizar.");
       }
     }).catch(function(e){
       mostrar(e.message);
@@ -522,174 +476,322 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
     });
   }
 
-  function salvarRegistro(registro){
-    var lista = lerStorage(STORAGE_KEY, []);
-    lista.unshift(registro);
-    if (lista.length > 50) lista = lista.slice(0, 50);
-    gravarStorage(STORAGE_KEY, lista);
+  function gerarImagemTrajeto(registro){
+    var trilha = (registro && registro.trilha) || [];
+    var eventos = (registro && registro.eventos) || [];
+    var canvas = document.createElement("canvas");
+    canvas.width = 1080;
+    canvas.height = 480;
+    var ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#e8eef2";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    if (!trilha.length) return Promise.resolve(canvas.toDataURL("image/jpeg", 0.8));
+
+    var lats = trilha.map(function(p){ return p.latitude; });
+    var lons = trilha.map(function(p){ return p.longitude; });
+    var padLat = Math.max((Math.max.apply(null, lats) - Math.min.apply(null, lats)) * 0.25, 0.0016);
+    var padLon = Math.max((Math.max.apply(null, lons) - Math.min.apply(null, lons)) * 0.25, 0.0016);
+    var minLat = Math.min.apply(null, lats) - padLat;
+    var maxLat = Math.max.apply(null, lats) + padLat;
+    var minLon = Math.min.apply(null, lons) - padLon;
+    var maxLon = Math.max.apply(null, lons) + padLon;
+
+    var span = Math.max(maxLat - minLat, maxLon - minLon);
+    var z = span > 0.08 ? 13 : span > 0.03 ? 15 : 16;
+    var scale = 256 * Math.pow(2, z);
+
+    function proj(lat, lon){
+      var x = (lon + 180) / 360 * scale;
+      var s = Math.sin(deg2rad(lat));
+      var y = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * scale;
+      return { x: x, y: y };
+    }
+
+    var p0 = proj(maxLat, minLon);
+    var p1 = proj(minLat, maxLon);
+    var cx = (p0.x + p1.x) / 2;
+    var cy = (p0.y + p1.y) / 2;
+    var k = Math.min(
+      (canvas.width - 110) / Math.max(p1.x - p0.x, 1),
+      (canvas.height - 110) / Math.max(p1.y - p0.y, 1)
+    );
+
+    function toXY(lat, lon){
+      var pr = proj(lat, lon);
+      return {
+        x: canvas.width / 2 + (pr.x - cx) * k,
+        y: canvas.height / 2 + (pr.y - cy) * k
+      };
+    }
+
+    var tx0 = Math.floor(p0.x / 256), tx1 = Math.floor(p1.x / 256);
+    var ty0 = Math.floor(p0.y / 256), ty1 = Math.floor(p1.y / 256);
+    var jobs = [];
+
+    function buscarTile(xTile, yTile){
+      var url = "https://tile.openstreetmap.org/" + z + "/" + xTile + "/" + yTile + ".png";
+      return fetch(url, { mode: "cors" })
+        .then(function(r){ return r.ok ? r.blob() : Promise.reject(); })
+        .then(function(b){
+          return new Promise(function(res, rej){
+            var u = URL.createObjectURL(b);
+            var img = new Image();
+            img.onload = function(){ URL.revokeObjectURL(u); res(img); };
+            img.onerror = function(){ URL.revokeObjectURL(u); rej(); };
+            img.src = u;
+          });
+        });
+    }
+
+    for (var tx = tx0; tx <= tx1; tx++) {
+      for (var ty = ty0; ty <= ty1; ty++) {
+        (function(xTile, yTile){
+          jobs.push(
+            buscarTile(xTile, yTile)
+              .then(function(img){
+                var dx = canvas.width / 2 + (xTile * 256 - cx) * k;
+                var dy = canvas.height / 2 + (yTile * 256 - cy) * k;
+                ctx.drawImage(img, dx, dy, 256 * k + 0.8, 256 * k + 0.8);
+              })
+              .catch(function(){})
+          );
+        })(tx, ty);
+      }
+    }
+
+    return Promise.all(jobs).then(function(){
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "rgba(255,255,255,0.95)";
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      trilha.forEach(function(p, i){
+        var xy = toXY(p.latitude, p.longitude);
+        if (i === 0) ctx.moveTo(xy.x, xy.y);
+        else ctx.lineTo(xy.x, xy.y);
+      });
+      ctx.stroke();
+
+      ctx.strokeStyle = "#dc2626";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      var caixas = [];
+      eventos.forEach(function(ev, i){
+        if (!ev) return;
+        var cor = coresEtapas[i % coresEtapas.length];
+        var xy = toXY(ev.latitude, ev.longitude);
+
+        ctx.fillStyle = cor;
+        ctx.beginPath();
+        ctx.arc(xy.x, xy.y, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        var rotulo = (i + 1) + ". " + ev.etapa;
+        ctx.font = "bold 12px Arial";
+        var wBox = ctx.measureText(rotulo).width + 14;
+        var hBox = 20;
+        var lx = Math.min(Math.max(xy.x + 12, 12), canvas.width - wBox - 12);
+        var ly = Math.min(Math.max(xy.y - 28, 12), canvas.height - hBox - 12);
+
+        var tentativas = 0;
+        while (tentativas < 12 && caixas.some(function(c){
+          return !(lx + wBox < c.x || lx > c.x + c.w || ly + hBox < c.y || ly > c.y + c.h);
+        })) {
+          ly -= 24;
+          if (ly < 12) { ly = 12 + (tentativas % 4) * 24; lx = Math.min(lx + 42, canvas.width - wBox - 12); }
+          tentativas++;
+        }
+        caixas.push({ x: lx, y: ly, w: wBox, h: hBox });
+
+        ctx.strokeStyle = cor;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(xy.x, xy.y);
+        ctx.lineTo(lx, ly + hBox / 2);
+        ctx.stroke();
+
+        ctx.fillStyle = cor;
+        ctx.fillRect(lx, ly, wBox, hBox);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(rotulo, lx + 7, ly + 14);
+      });
+
+      return canvas.toDataURL("image/jpeg", 0.8);
+    });
   }
 
-  function resetarTudo(){
-    viagem = null;
-    etapaAtual = 0;
-    concluidoEtapas = false;
-    pararWatch();
+  function exportarCSV(listaCustom){
+    var registros = listaCustom || lerStorage(STORAGE_KEY, []);
+    if (!registros.length) { mostrar("Não há atendimentos guardados."); return; }
 
-    $("tecnico").value = "";
-    $("ticket").value = "";
-    $("base").value = "";
-    $("loja").value = "";
-    if ($("tecnicoCadastro")) $("tecnicoCadastro").value = "";
-    if ($("vinculoInfo")) $("vinculoInfo").textContent = "";
+    var cab = ["Tecnico","Ticket","Base","Loja","DistanciaKm","Resultado","Observacao","FinalizadoEm"];
+    var linhas = registros.map(function(r){
+      return [r.tecnico, r.ticket, r.base, r.loja, distanciaKm(r.trilha).toFixed(2), r.resultado, r.observacao, r.finalizadoEm];
+    });
+    function esc(v){ return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"'; }
+    var csv = "\uFEFF" + [cab].concat(linhas).map(function(l){ return l.map(esc).join(";"); }).join("\r\n");
 
-    $("resultado").value = "";
-    $("observacao").value = "";
-    limparAssinatura();
+    var blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "TI_Controle_Historico.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
-    $("gpsStats").textContent = "Rastreamento: a aguardar início.";
-    mostrar("");
-    limparMapa();
-    atualizarTela();
+  function gerarPDF(reg, imgData){
+    if (!window.jspdf || !window.jspdf.jsPDF) return;
+    var doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
+
+    doc.setFillColor(18, 59, 102);
+    doc.rect(0, 0, 210, 24, "F");
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(15);
+    doc.text("TI CONTROLE — RELATÓRIO DE ATENDIMENTO", 14, 14);
+    doc.setFontSize(9.5);
+    doc.text("Ticket: " + reg.ticket + "  •  " + (reg.finalizadoEm || ""), 14, 20);
+
+    var y = 32;
+    var cards = [
+      ["Técnico", reg.tecnico || "-"],
+      ["Resultado", reg.resultado || "-"],
+      ["Base de origem", reg.base || "-"],
+      ["Distância total", distanciaKm(reg.trilha).toFixed(2) + " km"],
+      ["Loja de destino", reg.loja || "-"],
+      ["Etapas registradas", String((reg.eventos || []).length) + " de 6"]
+    ];
+    for (var i = 0; i < cards.length; i += 2) {
+      [0, 1].forEach(function(col){
+        var item = cards[i + col];
+        if (!item) return;
+        var x = 14 + col * 93;
+        doc.setFillColor(248, 250, 252);
+        doc.setDrawColor(203, 213, 225);
+        doc.roundedRect(x, y, 89, 14, 2, 2, "FD");
+        doc.setFontSize(8);
+        doc.setTextColor(100, 116, 139);
+        doc.text(item[0].toUpperCase(), x + 3, y + 5);
+        doc.setFontSize(10);
+        doc.setTextColor(30, 41, 59);
+        doc.text(String(item[1]), x + 3, y + 11);
+      });
+      y += 17;
+    }
+
+    if (reg.observacao) {
+      doc.setFillColor(241, 245, 249);
+      doc.roundedRect(14, y, 182, 18, 2, 2, "F");
+      doc.setFontSize(8.5);
+      doc.setTextColor(18, 59, 102);
+      doc.text("OBSERVAÇÃO", 17, y + 5);
+      doc.setFontSize(9.5);
+      doc.setTextColor(30, 41, 59);
+      var obs = doc.splitTextToSize(reg.observacao, 176);
+      doc.text(obs.slice(0, 2), 17, y + 10.5);
+      y += 23;
+    }
+
+    doc.setFontSize(10.5);
+    doc.setTextColor(18, 59, 102);
+    doc.text("Etapas e coordenadas", 14, y);
+    y += 5;
+    doc.setFontSize(8.8);
+    doc.setTextColor(51, 65, 85);
+    (reg.eventos || []).forEach(function(ev, idx){
+      if (!ev) return;
+      var coord = (typeof ev.latitude === "number") ? " [" + ev.latitude.toFixed(5) + ", " + ev.longitude.toFixed(5) + "]" : "";
+      doc.text((idx + 1) + ". " + ev.etapa + " — " + ev.dataHora + coord, 14, y);
+      y += 5.2;
+    });
+
+    y += 3;
+    if (imgData) {
+      if (y + 84 > 255) { doc.addPage(); y = 18; }
+      doc.setDrawColor(203, 213, 225);
+      doc.roundedRect(14, y, 182, 81, 2, 2, "S");
+      doc.addImage(imgData, "JPEG", 15, y + 1, 180, 79, undefined, "FAST");
+      y += 88;
+    }
+
+    if (y + 34 > 282) { doc.addPage(); y = 20; }
+    if (reg.assinaturaDataUrl) {
+      doc.addImage(reg.assinaturaDataUrl, "PNG", 14, y, 68, 20, undefined, "FAST");
+    }
+    doc.setDrawColor(71, 85, 105);
+    doc.line(14, y + 23, 98, y + 23);
+    doc.setFontSize(9);
+    doc.setTextColor(51, 65, 85);
+    doc.text((reg.tecnico || "Técnico") + " — Assinatura", 14, y + 28);
+
+    doc.save("TI_Controle_" + reg.ticket + ".pdf");
   }
 
   function finalizar(){
-    if (!viagem || !concluidoEtapas) return;
+    if (!viagem || !concluidoEtapas) { mostrar("Conclua as 6 etapas primeiro."); return; }
+    if (!$("resultado").value) { mostrar("Selecione o resultado."); return; }
 
-    var resultado = $("resultado").value;
-    if (!resultado) {
-      mostrar("Selecione o Resultado.");
-      return;
-    }
-    if (!assinou) {
-      mostrar("Assine no campo de assinatura antes de finalizar.");
-      return;
-    }
-
-    var assinaturaDataUrl = obterAssinaturaDataUrl();
-    if (!assinaturaDataUrl) {
-      mostrar("Assinatura inválida. Desenhe novamente e finalize.");
-      return;
-    }
-
-    var agora = new Date();
-    var finalizadoEm = agora.toLocaleString("pt-BR");
-
-    var registro = {
+    pararWatch();
+    var reg = {
       tecnico: viagem.tecnico,
       ticket: viagem.ticket,
       base: viagem.base,
       loja: viagem.loja,
       eventos: viagem.eventos,
       trilha: viagem.trilha,
-      resultado: resultado,
-      observacao: $("observacao").value.trim(),
-      finalizadoEm: finalizadoEm,
-      timestamp: agora.getTime(),
-      distanciaKm: distanciaKm(viagem.trilha).toFixed(2),
-      assinaturaDataUrl: assinaturaDataUrl
+      resultado: $("resultado").value,
+      observacao: ($("observacao").value || "").trim(),
+      assinaturaDataUrl: assinou ? $("assinaturaCanvas").toDataURL("image/png") : "",
+      finalizadoEm: new Date().toLocaleString("pt-BR")
     };
 
-    var csv = "Ticket;Técnico;Base;Loja;Resultado;Observação;Finalizado em;Distância (km)\n";
-    csv += [registro.ticket, registro.tecnico, registro.base, registro.loja, registro.resultado, registro.observacao, registro.finalizadoEm, registro.distanciaKm]
-      .map(function(v){ return '"' + String(v).replace(/"/g, '""') + '"'; }).join(";") + "\n";
-    var blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
-    var a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "atendimento_" + registro.ticket + ".csv";
-    a.click();
+    var lista = lerStorage(STORAGE_KEY, []);
+    lista.push(reg);
+    gravarStorage(STORAGE_KEY, lista);
 
-    try {
-      var { jsPDF } = window.jspdf;
-      var doc = new jsPDF();
-      doc.setFontSize(16);
-      doc.text("TI Controle - Atendimento", 14, 20);
-      doc.setFontSize(11);
-      var y = 32;
-      [
-        ["Ticket", registro.ticket],
-        ["Técnico", registro.tecnico],
-        ["Base", registro.base],
-        ["Loja", registro.loja],
-        ["Resultado", registro.resultado],
-        ["Observação", registro.observacao || "-"],
-        ["Finalizado em", registro.finalizadoEm],
-        ["Distância", registro.distanciaKm + " km"]
-      ].forEach(function(par){
-        doc.text(par[0] + ": " + par[1], 14, y);
-        y += 8;
-      });
-      doc.text("Etapas:", 14, y + 4);
-      y += 12;
-      (registro.eventos || []).forEach(function(ev, i){
-        if (ev) {
-          doc.text((i + 1) + ". " + ev.etapa + " — " + ev.dataHora, 18, y);
-          y += 7;
-        }
-      });
-      if (registro.assinaturaDataUrl) {
-        y += 6;
-        doc.text("Assinatura:", 14, y);
-        y += 4;
-        doc.addImage(registro.assinaturaDataUrl, "PNG", 14, y, 80, 25);
-      }
-      doc.save("atendimento_" + registro.ticket + ".pdf");
-    } catch (e) {
-      console.warn("PDF:", e);
-    }
-
-    salvarRegistro(registro);
-    resetarTudo();
-    mostrar("Atendimento finalizado e salvo. Pronto para iniciar um novo.");
-  }
-
-  function ligarCampos(){
-    var ids = ["tecnico", "ticket", "base", "loja"];
-    var eventos = ["input", "change", "keyup", "blur", "paste"];
-    ids.forEach(function(id){
-      var el = $(id);
-      if (!el) return;
-      eventos.forEach(function(ev){
-        el.addEventListener(ev, function(){
-          if (id === "ticket") {
-            setTimeout(function(){
-              var d = ticketDigits();
-              if (el.value !== d) {
-                var pos = el.selectionStart;
-                el.value = d;
-                try { el.setSelectionRange(pos, pos); } catch (e) {}
-              }
-              atualizarTela();
-            }, 0);
-          } else {
-            atualizarTela();
-          }
-        });
-      });
+    exportarCSV(lista);
+    gerarImagemTrajeto(reg).then(function(img){
+      gerarPDF(reg, img);
     });
-  }
 
-  function init(){
-    initCadastrosAtalho();
-    initMapa();
-    initAssinatura();
-    ligarCampos();
-
-    $("action").addEventListener("click", registrarEtapa);
-    $("btnLimparAss").addEventListener("click", limparAssinatura);
-    $("btnFinalizar").addEventListener("click", finalizar);
-
-    setInterval(function(){
-      if (!viagem) atualizarTela();
-    }, 800);
-
+    viagem = null;
+    etapaAtual = 0;
+    concluidoEtapas = false;
+    if (polyline) polyline.setLatLngs([]);
+    if (camadaBandeiras) camadaBandeiras.clearLayers();
+    limparAssinatura();
+    $("gpsStats").textContent = "Rastreamento: finalizado.";
+    ["tecnico","ticket","base","loja","resultado","observacao"].forEach(function(id){ $(id).value = ""; });
+    if ($("tecnicoCadastro")) $("tecnicoCadastro").value = "";
+    if ($("vinculoInfo")) $("vinculoInfo").textContent = "";
+    atualizarHistorico();
     atualizarTela();
+    mostrar("Atendimento guardado, CSV e PDF gerados.");
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
-  } else {
-    init();
+  function atualizarHistorico(){
+    var lista = lerStorage(STORAGE_KEY, []);
+    $("historico").textContent = lista.length ? lista.length + " atendimento(s) guardado(s) neste dispositivo." : "Nenhum atendimento guardado neste dispositivo.";
   }
+
+  ["tecnico","ticket","base","loja"].forEach(function(id){
+    $(id).addEventListener("input", atualizarTela);
+  });
+  $("action").addEventListener("click", registrarEtapa);
+  $("btnLimparAss").addEventListener("click", limparAssinatura);
+  $("btnFinalizar").addEventListener("click", finalizar);
+  $("btnCSV").addEventListener("click", function(){ exportarCSV(); });
+
+  try { initCadastrosAtalho(); } catch (e) {}
+  try { initAssinatura(); } catch (e) {}
+  try { initMapa(); } catch (e) {}
+  try { atualizarHistorico(); } catch (e) {}
+  atualizarTela();
 })();
 </script>
 </body>
