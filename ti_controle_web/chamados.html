@@ -48,7 +48,7 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
   <header>
     <div>
       <h1>Cadastros — TI Controle v4.0</h1>
-      <p>Bases, lojas com CEP/localização/contato e técnicos</p>
+      <p>Bases, lojas com CEP/endereço/contato e técnicos</p>
     </div>
     <div class="nav">
       <a href="./chamados.html">Chamados</a>
@@ -66,9 +66,11 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
 
   <!-- BASES -->
   <section class="card painel" id="painel-bases">
-    <h2 id="tituloFormBase">Cadastrar / editar base</h2>
+    <h2>Cadastrar / editar base</h2>
     <form id="formBase">
       <input type="hidden" id="baseId">
+      <input type="hidden" id="baseLat">
+      <input type="hidden" id="baseLng">
       <div class="grid">
         <div><label for="baseNome">Nome da base *</label><input id="baseNome" required></div>
         <div><label for="baseCodigo">Código *</label><input id="baseCodigo" required></div>
@@ -77,9 +79,9 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
           <select id="baseAtiva"><option value="true">Ativa</option><option value="false">Inativa</option></select>
         </div>
         <div>
-          <label for="baseCep">CEP</label>
+          <label for="baseCep">CEP *</label>
           <div class="cep-row">
-            <input id="baseCep" placeholder="00000-000" maxlength="9">
+            <input id="baseCep" placeholder="00000-000" maxlength="9" required>
             <button type="button" class="outline" id="btnCepBase">Buscar CEP</button>
           </div>
         </div>
@@ -89,12 +91,9 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
         <div><label for="baseBairro">Bairro</label><input id="baseBairro"></div>
         <div><label for="baseCidade">Cidade</label><input id="baseCidade"></div>
         <div><label for="baseUf">UF</label><input id="baseUf" maxlength="2" placeholder="SP"></div>
-        <div><label for="baseLat">Latitude *</label><input id="baseLat" type="number" step="any" required placeholder="-23.5505"></div>
-        <div><label for="baseLng">Longitude *</label><input id="baseLng" type="number" step="any" required placeholder="-46.6333"></div>
       </div>
       <div class="btn-row">
         <button type="submit" class="primary">Salvar base</button>
-        <button type="button" class="outline" id="btnGeoBase">Buscar coordenadas</button>
         <button type="button" class="secondary" id="btnLimparBase">Limpar / nova</button>
       </div>
       <div class="msg" id="msgBase"></div>
@@ -104,18 +103,20 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
 
   <!-- LOJAS -->
   <section class="card painel" id="painel-lojas" style="display:none">
-    <h2 id="tituloFormLoja">Cadastrar / editar loja</h2>
+    <h2>Cadastrar / editar loja</h2>
     <form id="formLoja">
       <input type="hidden" id="lojaId">
+      <input type="hidden" id="lojaLat">
+      <input type="hidden" id="lojaLng">
       <div class="grid">
         <div><label for="lojaNome">Nome da loja *</label><input id="lojaNome" required></div>
         <div><label for="lojaCodigo">Código *</label><input id="lojaCodigo" required></div>
         <div><label for="lojaContato">Contato na loja *</label><input id="lojaContato" required placeholder="Ex.: Carla (Gerente)"></div>
         <div><label for="lojaTelefone">Telefone da loja *</label><input id="lojaTelefone" required placeholder="(11) 3333-1010"></div>
         <div>
-          <label for="lojaCep">CEP</label>
+          <label for="lojaCep">CEP *</label>
           <div class="cep-row">
-            <input id="lojaCep" placeholder="00000-000" maxlength="9">
+            <input id="lojaCep" placeholder="00000-000" maxlength="9" required>
             <button type="button" class="outline" id="btnCepLoja">Buscar CEP</button>
           </div>
         </div>
@@ -129,12 +130,9 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
         <div><label for="lojaBairro">Bairro</label><input id="lojaBairro"></div>
         <div><label for="lojaCidade">Cidade</label><input id="lojaCidade"></div>
         <div><label for="lojaUf">UF</label><input id="lojaUf" maxlength="2" placeholder="SP"></div>
-        <div><label for="lojaLat">Latitude *</label><input id="lojaLat" type="number" step="any" required placeholder="-23.5614"></div>
-        <div><label for="lojaLng">Longitude *</label><input id="lojaLng" type="number" step="any" required placeholder="-46.6559"></div>
       </div>
       <div class="btn-row">
         <button type="submit" class="primary">Salvar loja</button>
-        <button type="button" class="outline" id="btnGeoLoja">Buscar coordenadas</button>
         <button type="button" class="secondary" id="btnLimparLoja">Limpar / nova</button>
       </div>
       <div class="msg" id="msgLoja"></div>
@@ -192,6 +190,26 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     return d.length > 5 ? d.slice(0,5) + "-" + d.slice(5) : d;
   }
 
+  function buscarGeoSilencioso(prefixo){
+    var partes = [
+      $(prefixo + "Logradouro").value,
+      $(prefixo + "Numero").value,
+      $(prefixo + "Cidade").value,
+      $(prefixo + "Uf").value,
+      "Brasil"
+    ].map(function(x){ return (x || "").trim(); }).filter(Boolean);
+    if (partes.length < 2) return Promise.resolve();
+    return fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" + encodeURIComponent(partes.join(", ")))
+      .then(function(r){ return r.json(); })
+      .then(function(res){
+        if (res && res.length) {
+          $(prefixo + "Lat").value = Number(res[0].lat).toFixed(6);
+          $(prefixo + "Lng").value = Number(res[0].lon).toFixed(6);
+        }
+      })
+      .catch(function(){});
+  }
+
   function buscarCep(prefixo, msgId){
     var cep = ($(prefixo + "Cep").value || "").replace(/\D/g, "");
     if (cep.length !== 8) { setMsg(msgId, "Informe um CEP válido com 8 dígitos.", true); return; }
@@ -205,30 +223,10 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
         $(prefixo + "Bairro").value = d.bairro || "";
         $(prefixo + "Cidade").value = d.localidade || "";
         $(prefixo + "Uf").value = (d.uf || "").toUpperCase();
-        setMsg(msgId, "Endereço preenchido pelo CEP. Confira o número e busque as coordenadas.");
+        setMsg(msgId, "Endereço preenchido pelo CEP.");
+        buscarGeoSilencioso(prefixo);
       })
       .catch(function(){ setMsg(msgId, "Falha ao consultar o ViaCEP.", true); });
-  }
-
-  function buscarGeo(prefixo, msgId){
-    var partes = [
-      $(prefixo + "Logradouro").value,
-      $(prefixo + "Numero").value,
-      $(prefixo + "Cidade").value,
-      $(prefixo + "Uf").value,
-      "Brasil"
-    ].map(function(x){ return (x || "").trim(); }).filter(Boolean);
-    if (partes.length < 2) { setMsg(msgId, "Preencha logradouro/cidade/UF antes de buscar coordenadas.", true); return; }
-    setMsg(msgId, "Buscando coordenadas...");
-    fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" + encodeURIComponent(partes.join(", ")))
-      .then(function(r){ return r.json(); })
-      .then(function(res){
-        if (!res || !res.length) { setMsg(msgId, "Coordenadas não encontradas; informe manualmente.", true); return; }
-        $(prefixo + "Lat").value = Number(res[0].lat).toFixed(6);
-        $(prefixo + "Lng").value = Number(res[0].lon).toFixed(6);
-        setMsg(msgId, "Coordenadas preenchidas.");
-      })
-      .catch(function(){ setMsg(msgId, "Falha ao buscar coordenadas.", true); });
   }
 
   function resumoEndereco(item){
@@ -238,7 +236,6 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     if (item.cep) partes.push("CEP " + formatarCep(item.cep));
     if (end) partes.push(end);
     if (cid) partes.push(cid);
-    if (item.lat != null && item.lng != null) partes.push("GPS " + item.lat + ", " + item.lng);
     return partes.join(" • ") || "Sem endereço completo";
   }
 
@@ -321,6 +318,8 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     e.preventDefault();
     var lista = ler(KEYS.bases);
     var id = $("baseId").value || uid("base");
+    var latVal = $("baseLat").value === "" ? null : Number($("baseLat").value);
+    var lngVal = $("baseLng").value === "" ? null : Number($("baseLng").value);
     var obj = {
       id: id,
       nome: $("baseNome").value.trim(),
@@ -333,20 +332,22 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
       bairro: $("baseBairro").value.trim(),
       cidade: $("baseCidade").value.trim(),
       uf: ($("baseUf").value || "").trim().toUpperCase(),
-      lat: Number($("baseLat").value),
-      lng: Number($("baseLng").value)
+      lat: latVal,
+      lng: lngVal
     };
     var idx = lista.findIndex(function(x){ return x.id === id; });
     if (idx >= 0) lista[idx] = obj; else lista.push(obj);
     gravar(KEYS.bases, lista);
     renderBases(); renderTecnicos();
-    setMsg("msgBase", "Base salva com endereço e coordenadas.");
+    setMsg("msgBase", "Base salva.");
   });
 
   $("formLoja").addEventListener("submit", function(e){
     e.preventDefault();
     var lista = ler(KEYS.lojas);
     var id = $("lojaId").value || uid("loja");
+    var latVal = $("lojaLat").value === "" ? null : Number($("lojaLat").value);
+    var lngVal = $("lojaLng").value === "" ? null : Number($("lojaLng").value);
     var obj = {
       id: id,
       nome: $("lojaNome").value.trim(),
@@ -361,14 +362,14 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
       bairro: $("lojaBairro").value.trim(),
       cidade: $("lojaCidade").value.trim(),
       uf: ($("lojaUf").value || "").trim().toUpperCase(),
-      lat: Number($("lojaLat").value),
-      lng: Number($("lojaLng").value)
+      lat: latVal,
+      lng: lngVal
     };
     var idx = lista.findIndex(function(x){ return x.id === id; });
     if (idx >= 0) lista[idx] = obj; else lista.push(obj);
     gravar(KEYS.lojas, lista);
     renderLojas(); renderTecnicos();
-    setMsg("msgLoja", "Loja salva com contato, endereço e coordenadas.");
+    setMsg("msgLoja", "Loja salva.");
   });
 
   $("formTec").addEventListener("submit", function(e){
@@ -393,12 +394,10 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
   });
 
   $("btnCepBase").addEventListener("click", function(){ buscarCep("base", "msgBase"); });
-  $("btnGeoBase").addEventListener("click", function(){ buscarGeo("base", "msgBase"); });
-  $("btnLimparBase").addEventListener("click", function(){ $("formBase").reset(); $("baseId").value = ""; setMsg("msgBase", ""); });
+  $("btnLimparBase").addEventListener("click", function(){ $("formBase").reset(); $("baseId").value = ""; $("baseLat").value = ""; $("baseLng").value = ""; setMsg("msgBase", ""); });
 
   $("btnCepLoja").addEventListener("click", function(){ buscarCep("loja", "msgLoja"); });
-  $("btnGeoLoja").addEventListener("click", function(){ buscarGeo("loja", "msgLoja"); });
-  $("btnLimparLoja").addEventListener("click", function(){ $("formLoja").reset(); $("lojaId").value = ""; setMsg("msgLoja", ""); });
+  $("btnLimparLoja").addEventListener("click", function(){ $("formLoja").reset(); $("lojaId").value = ""; $("lojaLat").value = ""; $("lojaLng").value = ""; setMsg("msgLoja", ""); });
   $("btnLimparTec").addEventListener("click", function(){ $("formTec").reset(); $("tecId").value = ""; setMsg("msgTec", ""); });
 
   Array.prototype.forEach.call(document.querySelectorAll(".tab"), function(btn){
