@@ -11,6 +11,7 @@
     "index.html": ["volante", "desenvolvimento"],
     "chamados.html": ["tecnico", "administrativo", "desenvolvimento"],
     "abrir-chamado.html": ["tecnico", "administrativo", "desenvolvimento"],
+    "historico.html": ["volante", "tecnico", "administrativo", "desenvolvimento"],
     "cadastros.html": ["administrativo", "desenvolvimento"]
   };
 
@@ -46,6 +47,7 @@
       "cadastros.html": ["administrativo", "desenvolvimento"],
       "abrir-chamado.html": ["tecnico", "administrativo", "desenvolvimento"],
       "chamados.html": ["tecnico", "administrativo", "desenvolvimento"],
+      "historico.html": ["volante", "tecnico", "administrativo", "desenvolvimento"],
       "index.html": ["volante", "desenvolvimento"]
     };
     Array.prototype.forEach.call(document.querySelectorAll("a[href]"), function (a) {
