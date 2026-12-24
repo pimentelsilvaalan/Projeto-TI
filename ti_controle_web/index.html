@@ -37,6 +37,7 @@ button:disabled{background:#aab4c0;cursor:not-allowed}
 .flag-pole{width:3px;height:26px;background:#111827;border-radius:2px;box-shadow:0 0 0 1px #fff}
 .flag-cloth{background:var(--flag-color,#123b66);color:#fff;font-size:11px;font-weight:700;padding:3px 7px;border-radius:0 6px 6px 0;border:1.5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3)}
 footer{text-align:center;color:#718096;font-size:13px;padding:15px}
+.nav-links{display:flex;flex-direction:column;gap:10px;margin-top:8px}
 </style>
 </head>
 <body>
@@ -111,11 +112,11 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
 </section>
 
 <section class="card">
-  <h2>Histórico e exportação</h2>
-  <p id="historico">Nenhum atendimento guardado neste dispositivo.</p>
-  <button id="btnCSV" type="button">Exportar histórico CSV</button>
-  <a class="btn-link" href="./historico.html">Abrir histórico de chamados (mapa e detalhes)</a>
-  <a class="btn-link slate" href="./cadastros.html">Cadastros (bases, lojas e técnicos)</a>
+  <h2>Navegação</h2>
+  <div class="nav-links">
+    <a class="btn-link" href="./historico.html">Abrir histórico de chamados (mapa e detalhes)</a>
+    <a class="btn-link slate" href="./cadastros.html">Cadastros (bases, lojas e técnicos)</a>
+  </div>
 </section>
 
 <footer>TI Controle Web</footer>
@@ -251,11 +252,10 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
     if (mapa || !window.L) return;
     try {
       mapa = L.map("mapa").setView([-23.52426, -46.57653], 15);
-      var osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
         attribution: "&copy; OpenStreetMap"
-      });
-      osm.addTo(mapa);
+      }).addTo(mapa);
       polyline = L.polyline([], { color: "#dc2626", weight: 4 }).addTo(mapa);
       camadaBandeiras = L.layerGroup().addTo(mapa);
     } catch (e) {}
@@ -338,6 +338,12 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
     assinou = false;
   }
 
+  function obterAssinaturaDataUrl(){
+    var c = $("assinaturaCanvas");
+    if (!c || !assinou) return null;
+    return c.toDataURL("image/png");
+  }
+
   function camposValidos(){
     var ticket = ($("ticket").value || "").replace(/\D/g, "");
     return Boolean(
@@ -363,7 +369,7 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
       actionBtn.disabled = !ok;
       finalBtn.disabled = true;
     } else if (concluidoEtapas) {
-      statusEl.textContent = "6 etapas concluídas — preencha Resultado e clique em Finalizar.";
+      statusEl.textContent = "6 etapas concluídas — preencha Resultado, assine e clique em Finalizar.";
       actionBtn.textContent = "Etapas concluídas";
       actionBtn.disabled = true;
       finalBtn.disabled = false;
@@ -465,7 +471,7 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
         mostrar("Bandeira registada: " + (viagem.eventos.length) + ". " + ev.etapa);
       } else {
         concluidoEtapas = true;
-        mostrar("Chegada à Base registada. Preencha Resultado e clique em Finalizar.");
+        mostrar("Chegada à Base registada. Preencha Resultado, assine e clique em Finalizar.");
       }
     }).catch(function(e){
       mostrar(e.message);
@@ -478,27 +484,28 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
     var lista = lerStorage(STORAGE_KEY, []);
     lista.unshift(registro);
     gravarStorage(STORAGE_KEY, lista);
-    atualizarHistorico();
-  }
-
-  function atualizarHistorico(){
-    var lista = lerStorage(STORAGE_KEY, []);
-    if (!lista.length) {
-      $("historico").textContent = "Nenhum atendimento guardado neste dispositivo.";
-      return;
-    }
-    $("historico").innerHTML = lista.slice(0, 5).map(function(r){
-      return "<div style='margin-bottom:8px'><b>" + escaparHTML(r.ticket) + "</b> — " +
-        escaparHTML(r.tecnico) + " → " + escaparHTML(r.loja) +
-        "<br><span class='small'>" + escaparHTML(r.dataFim || "") + "</span></div>";
-    }).join("") + (lista.length > 5 ? "<div class='small'>… e mais " + (lista.length - 5) + " registros</div>" : "");
   }
 
   function finalizar(){
     if (!viagem || !concluidoEtapas) return;
+
     var resultado = $("resultado").value;
-    if (!resultado) { mostrar("Selecione o Resultado."); return; }
-    if (!assinou) { mostrar("Assine no campo de assinatura."); return; }
+    if (!resultado) {
+      mostrar("Selecione o Resultado.");
+      return;
+    }
+    if (!assinou) {
+      mostrar("Assine no campo de assinatura antes de finalizar.");
+      return;
+    }
+
+    var assinaturaDataUrl = obterAssinaturaDataUrl();
+    if (!assinaturaDataUrl) {
+      mostrar("Assinatura inválida. Desenhe novamente e finalize.");
+      return;
+    }
+
+    var agora = new Date().toLocaleString("pt-BR");
 
     var registro = {
       tecnico: viagem.tecnico,
@@ -509,13 +516,14 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
       trilha: viagem.trilha,
       resultado: resultado,
       observacao: $("observacao").value.trim(),
-      dataFim: new Date().toLocaleString("pt-BR"),
-      distanciaKm: distanciaKm(viagem.trilha).toFixed(2)
+      finalizadoEm: agora,
+      distanciaKm: distanciaKm(viagem.trilha).toFixed(2),
+      assinaturaDataUrl: assinaturaDataUrl
     };
 
-    // CSV
-    var csv = "Ticket;Técnico;Base;Loja;Resultado;Observação;Data Fim;Distância (km)\n";
-    csv += [registro.ticket, registro.tecnico, registro.base, registro.loja, registro.resultado, registro.observacao, registro.dataFim, registro.distanciaKm]
+    // CSV individual
+    var csv = "Ticket;Técnico;Base;Loja;Resultado;Observação;Finalizado em;Distância (km)\n";
+    csv += [registro.ticket, registro.tecnico, registro.base, registro.loja, registro.resultado, registro.observacao, registro.finalizadoEm, registro.distanciaKm]
       .map(function(v){ return '"' + String(v).replace(/"/g, '""') + '"'; }).join(";") + "\n";
     var blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
     var a = document.createElement("a");
@@ -537,8 +545,8 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
         ["Base", registro.base],
         ["Loja", registro.loja],
         ["Resultado", registro.resultado],
-        ["Observação", registro.observacao],
-        ["Data", registro.dataFim],
+        ["Observação", registro.observacao || "-"],
+        ["Finalizado em", registro.finalizadoEm],
         ["Distância", registro.distanciaKm + " km"]
       ].forEach(function(par){
         doc.text(par[0] + ": " + par[1], 14, y);
@@ -552,13 +560,21 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
           y += 7;
         }
       });
+      if (registro.assinaturaDataUrl) {
+        y += 6;
+        doc.text("Assinatura:", 14, y);
+        y += 4;
+        doc.addImage(registro.assinaturaDataUrl, "PNG", 14, y, 80, 25);
+      }
       doc.save("atendimento_" + registro.ticket + ".pdf");
     } catch (e) {
       console.warn("PDF:", e);
     }
 
     salvarRegistro(registro);
-    mostrar("Atendimento finalizado e salvo. CSV e PDF gerados.");
+    mostrar("Atendimento finalizado e salvo com sucesso.");
+
+    // Reset
     viagem = null;
     etapaAtual = 0;
     concluidoEtapas = false;
@@ -566,22 +582,8 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
     limparAssinatura();
     $("resultado").value = "";
     $("observacao").value = "";
+    $("gpsStats").textContent = "Rastreamento: a aguardar início.";
     atualizarTela();
-  }
-
-  function exportarHistoricoCSV(){
-    var lista = lerStorage(STORAGE_KEY, []);
-    if (!lista.length) { alert("Nenhum registro para exportar."); return; }
-    var csv = "Ticket;Técnico;Base;Loja;Resultado;Observação;Data Fim;Distância (km)\n";
-    lista.forEach(function(r){
-      csv += [r.ticket, r.tecnico, r.base, r.loja, r.resultado || "", r.observacao || "", r.dataFim || "", r.distanciaKm || ""]
-        .map(function(v){ return '"' + String(v).replace(/"/g, '""') + '"'; }).join(";") + "\n";
-    });
-    var blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
-    var a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "historico_ti_controle.csv";
-    a.click();
   }
 
   // ========== Inicialização ==========
@@ -589,13 +591,10 @@ footer{text-align:center;color:#718096;font-size:13px;padding:15px}
     initCadastrosAtalho();
     initMapa();
     initAssinatura();
-    atualizarHistorico();
 
-    // Listeners que faltavam (causa principal do botão não funcionar)
     $("action").addEventListener("click", registrarEtapa);
     $("btnLimparAss").addEventListener("click", limparAssinatura);
     $("btnFinalizar").addEventListener("click", finalizar);
-    $("btnCSV").addEventListener("click", exportarHistoricoCSV);
 
     ["tecnico", "ticket", "base", "loja"].forEach(function(id){
       $(id).addEventListener("input", atualizarTela);
