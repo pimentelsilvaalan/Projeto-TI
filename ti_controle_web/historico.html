@@ -18,54 +18,59 @@ header p{margin:4px 0 0;font-size:13px;opacity:.92}
 .btn.secondary{background:#526579}
 .btn.outline{background:#fff;color:#123b66;border:1.5px solid #123b66}
 .card{background:#fff;padding:18px;border-radius:12px;margin-bottom:15px;box-shadow:0 2px 8px #0001}
-h2{margin:0 0 12px;font-size:18px;color:#123b66}
-input{width:100%;padding:12px;border:1px solid #ccd4df;border-radius:8px;font-size:15px;margin-bottom:10px}
-.lista{display:grid;gap:10px}
-.item{border:1px solid #dce3ec;border-radius:10px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:12px;cursor:pointer;background:#fafbfd}
-.item:hover,.item.ativo{border-color:#123b66;background:#eaf1f8}
+h2{font-size:18px;color:#123b66;margin:0 0 12px}
 .small{font-size:13px;color:#667085}
-.grid-info{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:14px}
-.box{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px}
-.box strong{display:block;font-size:12px;color:#475569;margin-bottom:3px}
-#mapaDetalhe{height:340px;border-radius:10px;border:1px solid #ccd4df;background:#e8eef2;margin:12px 0}
-.etapa-row{padding:8px 0;border-bottom:1px solid #eef2f6;font-size:14px}
-.etapa-row:last-child{border:0}
-.acoes{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.item{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:12px;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:8px;cursor:pointer;background:#fff}
+.item:hover{border-color:#123b66;background:#f8fafc}
+.item.ativo{border-color:#123b66;background:#eaf1f8}
+.lista{max-height:380px;overflow:auto}
+#mapa{height:280px;border-radius:10px;border:1px solid #ccd4df;margin-top:10px;background:#e8eef2}
+.etapa{padding:8px 0;border-bottom:1px solid #eee;font-size:14px}
+.etapa:last-child{border:0}
+.assinatura-box{margin-top:12px}
+.assinatura-box img{max-width:100%;max-height:120px;border:1px solid #ccd4df;border-radius:8px;background:#fafbfd}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px}
+.row input{flex:1;min-width:180px;padding:11px;border:1px solid #ccd4df;border-radius:8px;font-size:15px}
 .flag-marker{display:inline-flex;align-items:center;gap:4px;transform:translate(-4px,-26px);white-space:nowrap}
-.flag-pole{width:3px;height:26px;background:#111827;border-radius:2px;box-shadow:0 0 0 1px #fff}
-.flag-cloth{background:var(--flag-color,#123b66);color:#fff;font-size:11px;font-weight:700;padding:3px 7px;border-radius:0 6px 6px 0;border:1.5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3)}
-.assinatura-img{max-width:260px;border:1px solid #cbd5e1;border-radius:8px;background:#fafbfd;padding:6px}
+.flag-pole{width:3px;height:26px;background:#111827;border-radius:2px}
+.flag-cloth{background:var(--flag-color,#123b66);color:#fff;font-size:11px;font-weight:700;padding:3px 7px;border-radius:0 6px 6px 0;border:1.5px solid #fff}
+.empty{padding:20px;text-align:center;color:#667085}
 </style>
 </head>
 <body>
 <main>
-  <header>
-    <div>
-      <h1>Histórico de Chamados</h1>
-      <p>Selecione um atendimento para abrir o mapa, bandeiras, etapas e assinatura</p>
-    </div>
-    <a class="btn outline" href="./index.html">Voltar ao registro</a>
-  </header>
+<header>
+  <div>
+    <h1>Histórico de Chamados</h1>
+    <p>Últimos 5 atendimentos (mais recentes primeiro)</p>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a class="btn outline" href="./index.html">Novo atendimento</a>
+    <a class="btn secondary" href="./cadastros.html">Cadastros</a>
+  </div>
+</header>
 
-  <section class="card">
-    <h2>Chamados salvos</h2>
-    <input id="busca" type="search" placeholder="Filtrar por ticket, técnico, base ou loja...">
-    <div id="resumoLista" class="small" style="margin-bottom:8px"></div>
-    <div id="lista" class="lista"></div>
-  </section>
+<section class="card">
+  <h2>Buscar e exportar</h2>
+  <div class="row">
+    <input id="busca" type="search" placeholder="Buscar por ticket, técnico, loja...">
+    <button class="btn" id="btnCsv" type="button">Exportar CSV (todos)</button>
+    <button class="btn secondary" id="btnPdf" type="button">PDF do selecionado</button>
+  </div>
+</section>
 
-  <section class="card" id="detalheCard" style="display:none">
-    <h2>Detalhes do chamado</h2>
-    <div id="infoGrid" class="grid-info"></div>
-    <div id="observacaoBox" class="box" style="margin-bottom:12px"></div>
-    <div id="mapaDetalhe"></div>
-    <div id="etapasBox"></div>
-    <div id="assinaturaBox" style="margin-top:12px"></div>
-    <div class="acoes">
-      <button id="btnPdf" class="btn" type="button">Baixar PDF deste chamado</button>
-      <button id="btnCsv" class="btn secondary" type="button">Exportar CSV geral</button>
-    </div>
-  </section>
+<section class="card">
+  <h2>Lista (5 mais recentes)</h2>
+  <div id="lista" class="lista"></div>
+</section>
+
+<section class="card" id="detalheBox" style="display:none">
+  <h2>Detalhes do chamado</h2>
+  <div id="detalheInfo"></div>
+  <div id="mapa"></div>
+  <div id="etapasBox" style="margin-top:12px"></div>
+  <div id="assinaturaBox" class="assinatura-box"></div>
+</section>
 </main>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -73,26 +78,59 @@ input{width:100%;padding:12px;border:1px solid #ccd4df;border-radius:8px;font-si
 <script>
 (function(){
   var STORAGE_KEY = "ti_controle_registros_v3";
-  var LIMITE_INICIAL = 5;
-  var coresEtapas = ["#16a34a","#0284c7","#7c3aed","#d97706","#db2777","#dc2626"];
+  var LIMITE = 5;
   var registros = [];
   var selecionadoIdx = -1;
   var mapa = null;
-  var camadaRota = null;
+  var polyline = null;
+  var camadaBandeiras = null;
 
   function $(id){ return document.getElementById(id); }
+
   function esc(s){
     return String(s || "").replace(/[&<>"']/g, function(ch){
-      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch];
+      return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[ch];
     });
   }
+
+  function lerStorage(){
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function carregarRegistros(){
+    var lista = lerStorage();
+    lista.sort(function(a, b){
+      var ta = a.timestamp || 0;
+      var tb = b.timestamp || 0;
+      if (ta && tb) return tb - ta;
+      if (ta) return -1;
+      if (tb) return 1;
+
+      function parseBR(str){
+        if (!str) return 0;
+        var m = String(str).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+        if (!m) return 0;
+        var d = new Date(+m[3], +m[2]-1, +m[1], +m[4], +m[5], +(m[6]||0));
+        return d.getTime() || 0;
+      }
+      return parseBR(b.finalizadoEm) - parseBR(a.finalizadoEm);
+    });
+    registros = lista;
+  }
+
   function deg2rad(d){ return d * Math.PI / 180; }
   function distanciaMetros(a, b){
     var R = 6371000;
     var dLat = deg2rad(b.latitude - a.latitude);
     var dLon = deg2rad(b.longitude - a.longitude);
-    var s1 = Math.sin(dLat / 2), s2 = Math.sin(dLon / 2);
-    var h = s1*s1 + Math.cos(deg2rad(a.latitude))*Math.cos(deg2rad(b.latitude))*s2*s2;
+    var s1 = Math.sin(dLat / 2);
+    var s2 = Math.sin(dLon / 2);
+    var h = s1 * s1 + Math.cos(deg2rad(a.latitude)) * Math.cos(deg2rad(b.latitude)) * s2 * s2;
     return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
   }
   function distanciaKm(trilha){
@@ -102,196 +140,204 @@ input{width:100%;padding:12px;border:1px solid #ccd4df;border-radius:8px;font-si
     return m / 1000;
   }
 
-  function carregarRegistros(){
-    try {
-      var raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("ti_controle_registros_v2") || "[]";
-      registros = JSON.parse(raw);
-      if (!Array.isArray(registros)) registros = [];
-    } catch (e) { registros = []; }
-  }
-
   function renderLista(){
-    var termoBruto = ($("busca").value || "").trim();
-    var termo = termoBruto.toLowerCase();
+    var termo = ($("busca").value || "").trim().toLowerCase();
+    var filtrados = registros.map(function(r, idx){ return { r: r, idx: idx }; });
 
-    var baseLista = registros.map(function(r, idx){ return { r: r, idx: idx }; });
-    baseLista.reverse();
-
-    var filtrados = baseLista.filter(function(item){
-      if (!termo) return true;
-      var r = item.r;
-      return [r.ticket, r.tecnico, r.base, r.loja, r.resultado]
-        .join(" ")
-        .toLowerCase()
-        .indexOf(termo) !== -1;
-    });
-
-    var exibidos = termo ? filtrados : filtrados.slice(0, LIMITE_INICIAL);
-
-    if (!termo && registros.length > LIMITE_INICIAL) {
-      $("resumoLista").textContent =
-        "Exibindo os " + exibidos.length + " últimos chamados de " + registros.length +
-        ". Use a barra de pesquisa para puxar os demais.";
-    } else if (termo) {
-      $("resumoLista").textContent =
-        filtrados.length + " chamado(s) encontrado(s) para \"" + termoBruto + "\".";
-    } else {
-      $("resumoLista").textContent =
-        registros.length ? "Exibindo " + exibidos.length + " chamado(s)." : "";
+    if (termo) {
+      filtrados = filtrados.filter(function(item){
+        var r = item.r;
+        var txt = [r.ticket, r.tecnico, r.base, r.loja, r.resultado, r.finalizadoEm].join(" ").toLowerCase();
+        return txt.indexOf(termo) !== -1;
+      });
     }
 
+    var exibidos = filtrados.slice(0, LIMITE);
+
+    var box = $("lista");
     if (!exibidos.length) {
-      $("lista").innerHTML = '<div class="small">Nenhum chamado encontrado.</div>';
-      $("detalheCard").style.display = "none";
+      box.innerHTML = '<div class="empty">Nenhum chamado encontrado.</div>';
       return;
     }
 
-    $("lista").innerHTML = exibidos.map(function(item){
+    box.innerHTML = exibidos.map(function(item){
       var r = item.r;
-      var ativo = item.idx === selecionadoIdx ? "ativo" : "";
+      var ativo = item.idx === selecionadoIdx ? " ativo" : "";
+      var dataTxt = r.finalizadoEm || "—";
       return (
-        '<div class="item ' + ativo + '" data-idx="' + item.idx + '">' +
+        '<div class="item' + ativo + '" data-idx="' + item.idx + '">' +
           '<div>' +
             '<strong>Ticket ' + esc(r.ticket) + '</strong> — ' + esc(r.tecnico) +
             '<div class="small">' + esc(r.base) + ' → ' + esc(r.loja) + ' • ' + esc(r.resultado || "-") + '</div>' +
           '</div>' +
-          '<div class="small">' + esc(r.finalizadoEm || "") + '</div>' +
+          '<div class="small" style="text-align:right;white-space:nowrap">' + esc(dataTxt) + '</div>' +
         '</div>'
       );
     }).join("");
 
-    Array.prototype.forEach.call($("lista").querySelectorAll(".item"), function(el){
+    Array.prototype.forEach.call(box.querySelectorAll(".item"), function(el){
       el.addEventListener("click", function(){
-        abrirDetalhe(Number(el.getAttribute("data-idx")));
+        var idx = parseInt(el.getAttribute("data-idx"), 10);
+        abrirDetalhe(idx);
       });
     });
   }
 
-  function initMapaDetalhe(){
+  function initMapa(){
     if (mapa || !window.L) return;
-    mapa = L.map("mapaDetalhe").setView([-23.52426, -46.57653], 15);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19,
-      attribution: "&copy; OpenStreetMap"
-    }).addTo(mapa);
-    camadaRota = L.layerGroup().addTo(mapa);
+    try {
+      mapa = L.map("mapa").setView([-23.55, -46.63], 13);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "&copy; OpenStreetMap"
+      }).addTo(mapa);
+      polyline = L.polyline([], { color: "#dc2626", weight: 4 }).addTo(mapa);
+      camadaBandeiras = L.layerGroup().addTo(mapa);
+    } catch (e) {}
+  }
+
+  function criarIconeBandeira(numero, rotulo, cor){
+    return L.divIcon({
+      className: "",
+      iconSize: [0, 0],
+      iconAnchor: [0, 0],
+      html:
+        '<div class="flag-marker" style="--flag-color:' + (cor || "#123b66") + '">' +
+          '<div class="flag-pole"></div>' +
+          '<div class="flag-cloth">' + numero + ". " + esc(rotulo) + '</div>' +
+        '</div>'
+    });
   }
 
   function desenharMapaRegistro(reg){
-    initMapaDetalhe();
-    if (!mapa || !camadaRota) return;
-    camadaRota.clearLayers();
+    initMapa();
+    if (!mapa) return;
+
+    if (camadaBandeiras) camadaBandeiras.clearLayers();
+    if (polyline) polyline.setLatLngs([]);
 
     var trilha = reg.trilha || [];
     var eventos = reg.eventos || [];
-    var pts = trilha.map(function(p){ return [p.latitude, p.longitude]; });
 
-    if (pts.length) {
-      L.polyline(pts, { color: "#dc2626", weight: 4 }).addTo(camadaRota);
+    if (trilha.length) {
+      var pts = trilha.map(function(p){ return [p.latitude, p.longitude]; });
+      polyline.setLatLngs(pts);
+      mapa.fitBounds(polyline.getBounds(), { padding: [30, 30] });
     }
 
-    var bounds = [];
+    var cores = ["#16a34a","#0284c7","#7c3aed","#d97706","#db2777","#dc2626"];
     eventos.forEach(function(ev, i){
-      if (!ev) return;
-      var cor = coresEtapas[i % coresEtapas.length];
-      var icon = L.divIcon({
-        className: "",
-        iconSize: [0, 0],
-        iconAnchor: [0, 0],
-        html: '<div class="flag-marker" style="--flag-color:' + cor + '"><div class="flag-pole"></div><div class="flag-cloth">' + (i+1) + '. ' + esc(ev.etapa) + '</div></div>'
+      if (!ev || ev.latitude == null) return;
+      var marker = L.marker([ev.latitude, ev.longitude], {
+        icon: criarIconeBandeira(i + 1, ev.etapa, cores[i % cores.length])
       });
-      L.marker([ev.latitude, ev.longitude], { icon: icon }).bindTooltip((i+1) + ". " + ev.etapa + " — " + ev.dataHora).addTo(camadaRota);
-      bounds.push([ev.latitude, ev.longitude]);
+      marker.bindTooltip((i + 1) + ". " + ev.etapa + " — " + (ev.dataHora || ""));
+      marker.addTo(camadaBandeiras);
     });
 
-    setTimeout(function(){
-      mapa.invalidateSize();
-      if (bounds.length > 1) mapa.fitBounds(bounds, { padding: [30, 30] });
-      else if (bounds.length === 1) mapa.setView(bounds[0], 16);
-    }, 80);
+    setTimeout(function(){ if (mapa) mapa.invalidateSize(); }, 120);
   }
 
   function abrirDetalhe(idx){
+    selecionadoIdx = idx;
     var reg = registros[idx];
     if (!reg) return;
-    selecionadoIdx = idx;
+
+    $("detalheBox").style.display = "block";
     renderLista();
 
-    $("detalheCard").style.display = "block";
-    var campos = [
-      ["Técnico", reg.tecnico],
-      ["Ticket", reg.ticket],
-      ["Base → Loja", (reg.base || "") + " → " + (reg.loja || "")],
-      ["Resultado", reg.resultado || "-"],
-      ["Distância", distanciaKm(reg.trilha).toFixed(2) + " km"],
-      ["Finalizado em", reg.finalizadoEm || "-"]
-    ];
-    $("infoGrid").innerHTML = campos.map(function(c){
-      return '<div class="box"><strong>' + esc(c[0]) + '</strong>' + esc(c[1]) + '</div>';
+    var dist = (reg.distanciaKm != null) ? reg.distanciaKm : distanciaKm(reg.trilha).toFixed(2);
+
+    $("detalheInfo").innerHTML =
+      '<div><strong>Ticket:</strong> ' + esc(reg.ticket) + '</div>' +
+      '<div><strong>Técnico:</strong> ' + esc(reg.tecnico) + '</div>' +
+      '<div><strong>Base → Loja:</strong> ' + esc(reg.base) + ' → ' + esc(reg.loja) + '</div>' +
+      '<div><strong>Resultado:</strong> ' + esc(reg.resultado || "-") + '</div>' +
+      '<div><strong>Distância:</strong> ' + esc(dist) + ' km</div>' +
+      '<div><strong>Finalizado em:</strong> ' + esc(reg.finalizadoEm || "—") + '</div>' +
+      (reg.observacao ? '<div style="margin-top:8px"><strong>Observação:</strong> ' + esc(reg.observacao) + '</div>' : '');
+
+    var htmlEtapas = (reg.eventos || []).map(function(ev, i){
+      if (!ev) return '';
+      return '<div class="etapa">🚩 ' + (i+1) + '. ' + esc(ev.etapa) +
+        ' <span class="small">— ' + esc(ev.dataHora) +
+        ' (' + (ev.latitude != null ? ev.latitude.toFixed(5) : '?') + ', ' +
+        (ev.longitude != null ? ev.longitude.toFixed(5) : '?') + ')</span></div>';
     }).join("");
+    $("etapasBox").innerHTML = htmlEtapas || '<div class="small">Sem etapas registradas.</div>';
 
-    $("observacaoBox").innerHTML = '<strong>Observação</strong>' + esc(reg.observacao || "Sem observações.");
-
-    var eventos = reg.eventos || [];
-    $("etapasBox").innerHTML = '<strong>Etapas registradas</strong>' + eventos.map(function(ev, i){
-      var coord = (typeof ev.latitude === "number") ? " (" + ev.latitude.toFixed(5) + ", " + ev.longitude.toFixed(5) + ")" : "";
-      return '<div class="etapa-row">🚩 ' + (i+1) + '. ' + esc(ev.etapa) + ' — ' + esc(ev.dataHora) + coord + '</div>';
-    }).join("");
-
-    $("assinaturaBox").innerHTML = reg.assinaturaDataUrl
-      ? '<strong>Assinatura</strong><br><img class="assinatura-img" src="' + reg.assinaturaDataUrl + '" alt="Assinatura">'
-      : '<div class="small">Sem assinatura registrada.</div>';
+    if (reg.assinaturaDataUrl) {
+      $("assinaturaBox").innerHTML = '<strong>Assinatura:</strong><br><img src="' + reg.assinaturaDataUrl + '" alt="Assinatura">';
+    } else {
+      $("assinaturaBox").innerHTML = '<div class="small">Sem assinatura registrada.</div>';
+    }
 
     desenharMapaRegistro(reg);
   }
 
   function exportarCSV(){
-    if (!registros.length) return;
-    var cab = ["Tecnico","Ticket","Base","Loja","DistanciaKm","Resultado","Observacao","FinalizadoEm"];
-    var linhas = registros.map(function(r){
-      return [r.tecnico,r.ticket,r.base,r.loja,distanciaKm(r.trilha).toFixed(2),r.resultado,r.observacao,r.finalizadoEm];
+    if (!registros.length) {
+      alert("Nenhum registro para exportar.");
+      return;
+    }
+    var linhas = ["Ticket;Técnico;Base;Loja;Resultado;Observação;Finalizado em;Distância (km)"];
+    registros.forEach(function(r){
+      var dist = (r.distanciaKm != null) ? r.distanciaKm : distanciaKm(r.trilha).toFixed(2);
+      linhas.push([r.ticket, r.tecnico, r.base, r.loja, r.resultado || "", r.observacao || "", r.finalizadoEm || "", dist]
+        .map(function(v){ return '"' + String(v).replace(/"/g, '""') + '"'; }).join(";"));
     });
-    var csv = "\uFEFF" + [cab].concat(linhas).map(function(l){
-      return l.map(function(v){ return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"'; }).join(";");
-    }).join("\r\n");
-    var blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-    var url = URL.createObjectURL(blob);
+    var blob = new Blob(["\ufeff" + linhas.join("\n")], { type: "text/csv;charset=utf-8" });
     var a = document.createElement("a");
-    a.href = url;
-    a.download = "TI_Controle_Historico.csv";
+    a.href = URL.createObjectURL(blob);
+    a.download = "historico_ti_controle.csv";
     a.click();
-    URL.revokeObjectURL(url);
   }
 
   function gerarPDFSelecionado(){
-    var reg = registros[selecionadoIdx];
-    if (!reg || !window.jspdf || !window.jspdf.jsPDF) return;
-    var doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4" });
-    doc.setFillColor(18, 59, 102);
-    doc.rect(0, 0, 210, 22, "F");
-    doc.setTextColor(255, 255, 255);
-    doc.setFontSize(15);
-    doc.text("TI CONTROLE — RELATÓRIO DE ATENDIMENTO", 14, 14);
-
-    doc.setTextColor(32, 43, 56);
-    doc.setFontSize(10.5);
-    var y = 32;
-    doc.text("Técnico: " + reg.tecnico + " | Ticket: " + reg.ticket, 14, y); y += 6;
-    doc.text("Base: " + reg.base + " | Loja: " + reg.loja, 14, y); y += 6;
-    doc.text("Resultado: " + reg.resultado + " | Distância: " + distanciaKm(reg.trilha).toFixed(2) + " km", 14, y); y += 6;
-    doc.text("Finalizado em: " + reg.finalizadoEm, 14, y); y += 8;
-
-    if (reg.observacao) {
-      var obs = doc.splitTextToSize("Observação: " + reg.observacao, 182);
-      doc.text(obs, 14, y); y += obs.length * 5 + 4;
+    if (selecionadoIdx < 0 || !registros[selecionadoIdx]) {
+      alert("Selecione um chamado na lista.");
+      return;
     }
-    (reg.eventos || []).forEach(function(ev, i){
-      doc.text((i+1) + ". " + ev.etapa + " - " + ev.dataHora + " (" + ev.latitude.toFixed(5) + ", " + ev.longitude.toFixed(5) + ")", 14, y);
-      y += 5;
-    });
-    y += 6;
-    if (reg.assinaturaDataUrl) doc.addImage(reg.assinaturaDataUrl, "PNG", 14, y, 80, 25);
-    doc.save("TI_Controle_" + reg.ticket + ".pdf");
+    var reg = registros[selecionadoIdx];
+    try {
+      var { jsPDF } = window.jspdf;
+      var doc = new jsPDF({ unit: "mm", format: "a4" });
+      doc.setFillColor(18, 59, 102);
+      doc.rect(0, 0, 210, 22, "F");
+      doc.setTextColor(255, 255, 255);
+      doc.setFontSize(15);
+      doc.text("TI CONTROLE — RELATÓRIO DE ATENDIMENTO", 14, 14);
+
+      doc.setTextColor(32, 43, 56);
+      doc.setFontSize(10.5);
+      var y = 32;
+      doc.text("Técnico: " + (reg.tecnico || "") + " | Ticket: " + (reg.ticket || ""), 14, y); y += 6;
+      doc.text("Base: " + (reg.base || "") + " | Loja: " + (reg.loja || ""), 14, y); y += 6;
+      var dist = (reg.distanciaKm != null) ? reg.distanciaKm : distanciaKm(reg.trilha).toFixed(2);
+      doc.text("Resultado: " + (reg.resultado || "-") + " | Distância: " + dist + " km", 14, y); y += 6;
+      doc.text("Finalizado em: " + (reg.finalizadoEm || "—"), 14, y); y += 8;
+
+      if (reg.observacao) {
+        var obs = doc.splitTextToSize("Observação: " + reg.observacao, 182);
+        doc.text(obs, 14, y); y += obs.length * 5 + 4;
+      }
+      (reg.eventos || []).forEach(function(ev, i){
+        if (!ev) return;
+        var linha = (i+1) + ". " + ev.etapa + " - " + (ev.dataHora || "") +
+          " (" + (ev.latitude != null ? ev.latitude.toFixed(5) : "?") + ", " +
+          (ev.longitude != null ? ev.longitude.toFixed(5) : "?") + ")";
+        doc.text(linha, 14, y);
+        y += 5;
+        if (y > 270) { doc.addPage(); y = 20; }
+      });
+      y += 6;
+      if (reg.assinaturaDataUrl) {
+        try { doc.addImage(reg.assinaturaDataUrl, "PNG", 14, y, 80, 25); } catch (e) {}
+      }
+      doc.save("TI_Controle_" + (reg.ticket || "chamado") + ".pdf");
+    } catch (e) {
+      alert("Erro ao gerar PDF: " + e.message);
+    }
   }
 
   $("busca").addEventListener("input", renderLista);
@@ -300,7 +346,7 @@ input{width:100%;padding:12px;border:1px solid #ccd4df;border-radius:8px;font-si
 
   carregarRegistros();
   renderLista();
-  if (registros.length) abrirDetalhe(registros.length - 1);
+  if (registros.length) abrirDetalhe(0);
 })();
 </script>
 </body>
