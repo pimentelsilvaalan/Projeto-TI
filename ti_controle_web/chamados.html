@@ -48,7 +48,7 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
   <header>
     <div>
       <h1>Cadastros — TI Controle v4.0</h1>
-      <p>Bases, lojas com CEP/endereço/contato e técnicos</p>
+      <p>Bases, lojas com CEP, endereço, responsável e contatos, e técnicos</p>
     </div>
     <div class="nav">
       <a href="./chamados.html">Chamados</a>
@@ -78,6 +78,8 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
           <label for="baseAtiva">Status</label>
           <select id="baseAtiva"><option value="true">Ativa</option><option value="false">Inativa</option></select>
         </div>
+        <div><label for="baseResponsavel">Responsável pela base *</label><input id="baseResponsavel" required placeholder="Ex.: Marcos Silva"></div>
+        <div><label for="baseTelefone">Telefone do responsável *</label><input id="baseTelefone" required placeholder="(11) 99999-0000"></div>
         <div>
           <label for="baseCep">CEP *</label>
           <div class="cep-row">
@@ -111,8 +113,8 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
       <div class="grid">
         <div><label for="lojaNome">Nome da loja *</label><input id="lojaNome" required></div>
         <div><label for="lojaCodigo">Código *</label><input id="lojaCodigo" required></div>
-        <div><label for="lojaContato">Contato na loja *</label><input id="lojaContato" required placeholder="Ex.: Carla (Gerente)"></div>
-        <div><label for="lojaTelefone">Telefone da loja *</label><input id="lojaTelefone" required placeholder="(11) 3333-1010"></div>
+        <div><label for="lojaContato">Responsável / contato na loja *</label><input id="lojaContato" required placeholder="Ex.: Carla (Gerente)"></div>
+        <div><label for="lojaTelefone">Telefone da loja / contato *</label><input id="lojaTelefone" required placeholder="(11) 3333-1010"></div>
         <div>
           <label for="lojaCep">CEP *</label>
           <div class="cep-row">
@@ -243,7 +245,7 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     var bases = ler(KEYS.bases);
     $("listaBases").innerHTML = bases.map(function(b){
       return '<div class="item"><div><strong>' + esc(b.nome) + '</strong><span class="badge">' + (b.ativa === false ? "Inativa" : "Ativa") + '</span>' +
-        '<small>Código: ' + esc(b.codigo) + ' • ' + esc(resumoEndereco(b)) + '</small></div>' +
+        '<small>Código: ' + esc(b.codigo) + ' • Responsável: ' + esc(b.responsavel || "-") + ' (' + esc(b.telefone || "-") + ')<br>' + esc(resumoEndereco(b)) + '</small></div>' +
         '<button type="button" class="outline" onclick="editarBase(\'' + b.id + '\')">Editar</button></div>';
     }).join("") || "<p>Nenhuma base cadastrada.</p>";
   }
@@ -252,7 +254,7 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     var lojas = ler(KEYS.lojas);
     $("listaLojas").innerHTML = lojas.map(function(l){
       return '<div class="item"><div><strong>' + esc(l.nome) + '</strong><span class="badge">' + (l.ativa === false ? "Inativa" : "Ativa") + '</span>' +
-        '<small>Código: ' + esc(l.codigo) + ' • Contato: ' + esc(l.contato || "-") + ' (' + esc(l.telefone || "-") + ')<br>' + esc(resumoEndereco(l)) + '</small></div>' +
+        '<small>Código: ' + esc(l.codigo) + ' • Responsável/Contato: ' + esc(l.contato || "-") + ' (' + esc(l.telefone || "-") + ')<br>' + esc(resumoEndereco(l)) + '</small></div>' +
         '<button type="button" class="outline" onclick="editarLoja(\'' + l.id + '\')">Editar</button></div>';
     }).join("") || "<p>Nenhuma loja cadastrada.</p>";
   }
@@ -281,7 +283,9 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     var b = ler(KEYS.bases).find(function(x){ return x.id === id; });
     if (!b) return;
     $("baseId").value = b.id; $("baseNome").value = b.nome || ""; $("baseCodigo").value = b.codigo || "";
-    $("baseAtiva").value = String(b.ativa !== false); $("baseCep").value = formatarCep(b.cep || "");
+    $("baseAtiva").value = String(b.ativa !== false);
+    $("baseResponsavel").value = b.responsavel || ""; $("baseTelefone").value = b.telefone || "";
+    $("baseCep").value = formatarCep(b.cep || "");
     $("baseLogradouro").value = b.logradouro || ""; $("baseNumero").value = b.numero || "";
     $("baseComplemento").value = b.complemento || ""; $("baseBairro").value = b.bairro || "";
     $("baseCidade").value = b.cidade || ""; $("baseUf").value = b.uf || "";
@@ -318,13 +322,13 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     e.preventDefault();
     var lista = ler(KEYS.bases);
     var id = $("baseId").value || uid("base");
-    var latVal = $("baseLat").value === "" ? null : Number($("baseLat").value);
-    var lngVal = $("baseLng").value === "" ? null : Number($("baseLng").value);
     var obj = {
       id: id,
       nome: $("baseNome").value.trim(),
       codigo: $("baseCodigo").value.trim(),
       ativa: $("baseAtiva").value === "true",
+      responsavel: $("baseResponsavel").value.trim(),
+      telefone: $("baseTelefone").value.trim(),
       cep: formatarCep($("baseCep").value),
       logradouro: $("baseLogradouro").value.trim(),
       numero: $("baseNumero").value.trim(),
@@ -332,22 +336,20 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
       bairro: $("baseBairro").value.trim(),
       cidade: $("baseCidade").value.trim(),
       uf: ($("baseUf").value || "").trim().toUpperCase(),
-      lat: latVal,
-      lng: lngVal
+      lat: $("baseLat").value === "" ? null : Number($("baseLat").value),
+      lng: $("baseLng").value === "" ? null : Number($("baseLng").value)
     };
     var idx = lista.findIndex(function(x){ return x.id === id; });
     if (idx >= 0) lista[idx] = obj; else lista.push(obj);
     gravar(KEYS.bases, lista);
     renderBases(); renderTecnicos();
-    setMsg("msgBase", "Base salva.");
+    setMsg("msgBase", "Base salva com responsável, contato e endereço.");
   });
 
   $("formLoja").addEventListener("submit", function(e){
     e.preventDefault();
     var lista = ler(KEYS.lojas);
     var id = $("lojaId").value || uid("loja");
-    var latVal = $("lojaLat").value === "" ? null : Number($("lojaLat").value);
-    var lngVal = $("lojaLng").value === "" ? null : Number($("lojaLng").value);
     var obj = {
       id: id,
       nome: $("lojaNome").value.trim(),
@@ -362,14 +364,14 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
       bairro: $("lojaBairro").value.trim(),
       cidade: $("lojaCidade").value.trim(),
       uf: ($("lojaUf").value || "").trim().toUpperCase(),
-      lat: latVal,
-      lng: lngVal
+      lat: $("lojaLat").value === "" ? null : Number($("lojaLat").value),
+      lng: $("lojaLng").value === "" ? null : Number($("lojaLng").value)
     };
     var idx = lista.findIndex(function(x){ return x.id === id; });
     if (idx >= 0) lista[idx] = obj; else lista.push(obj);
     gravar(KEYS.lojas, lista);
     renderLojas(); renderTecnicos();
-    setMsg("msgLoja", "Loja salva.");
+    setMsg("msgLoja", "Loja salva com responsável, contato e endereço.");
   });
 
   $("formTec").addEventListener("submit", function(e){
