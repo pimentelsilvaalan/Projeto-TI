@@ -20,6 +20,11 @@
     catch (e) { return null; }
   }
 
+  function gravarSessao(sessao) {
+    try { sessionStorage.setItem(SESSAO_KEY, JSON.stringify(sessao)); }
+    catch (e) {}
+  }
+
   function paginaAtual() {
     var parte = (window.location.pathname || "").split("/").filter(Boolean).pop() || "index.html";
     if (parte.indexOf(".") === -1) parte = parte + ".html";
@@ -29,7 +34,6 @@
   var arquivo = paginaAtual();
   if (arquivo === "login.html") return;
 
-  // Evita piscar tela proibida antes de validar o perfil
   if (document.documentElement) {
     document.documentElement.style.visibility = "hidden";
   }
@@ -40,9 +44,14 @@
     return;
   }
 
+  var isDev = sessao.role === "desenvolvimento";
+  var subperfilValidos = ["full", "volante", "tecnico", "administrativo"];
+  var viewAs = isDev && subperfilValidos.indexOf(sessao.viewAs) !== -1 ? sessao.viewAs : "full";
+  var perfilEfetivo = isDev && viewAs !== "full" ? viewAs : sessao.role;
+
   var permitidos = PERMISSOES_PAGINA[arquivo];
-  if (permitidos && permitidos.indexOf(sessao.role) === -1) {
-    window.location.replace(ROTAS_PADRAO[sessao.role] || PAGINA_LOGIN);
+  if (permitidos && permitidos.indexOf(perfilEfetivo) === -1) {
+    window.location.replace(ROTAS_PADRAO[perfilEfetivo] || PAGINA_LOGIN);
     return;
   }
 
@@ -75,13 +84,17 @@
     var esquerda = document.createElement("div");
     esquerda.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:6px;";
 
+    var rotuloSessao = isDev
+      ? "desenvolvimento/" + viewAs
+      : sessao.role;
+
     var badge = document.createElement("span");
-    badge.textContent = (sessao.usuario || sessao.nome || "Usuário") + " • " + sessao.role;
+    badge.textContent = (sessao.usuario || sessao.nome || "Usuário") + " • " + rotuloSessao;
     badge.style.cssText = "background:rgba(255,255,255,.14);padding:4px 9px;border-radius:999px;font-weight:bold;margin-right:4px;";
     esquerda.appendChild(badge);
 
     links.forEach(function (item) {
-      if (item.roles.indexOf(sessao.role) === -1) return;
+      if (item.roles.indexOf(perfilEfetivo) === -1) return;
       var a = document.createElement("a");
       a.href = item.href;
       a.textContent = item.label;
@@ -93,6 +106,39 @@
       esquerda.appendChild(a);
     });
 
+    var direita = document.createElement("div");
+    direita.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:6px;";
+
+    if (isDev) {
+      var selectSub = document.createElement("select");
+      selectSub.setAttribute("aria-label", "Subperfil de teste");
+      selectSub.style.cssText = "border:0;border-radius:6px;padding:5px 8px;font-weight:bold;background:#fef3c7;color:#111827;cursor:pointer;";
+      [
+        { value: "full", label: "Subperfil: desenvolvimento/full" },
+        { value: "volante", label: "Subperfil: desenvolvimento/volante" },
+        { value: "tecnico", label: "Subperfil: desenvolvimento/tecnico" },
+        { value: "administrativo", label: "Subperfil: desenvolvimento/administrativo" }
+      ].forEach(function (op) {
+        var opt = document.createElement("option");
+        opt.value = op.value;
+        opt.textContent = op.label;
+        if (op.value === viewAs) opt.selected = true;
+        selectSub.appendChild(opt);
+      });
+
+      selectSub.addEventListener("change", function () {
+        var escolhida = selectSub.value;
+        sessao.viewAs = escolhida;
+        gravarSessao(sessao);
+        var destino = escolhida === "full"
+          ? ROTAS_PADRAO.desenvolvimento
+          : ROTAS_PADRAO[escolhida];
+        window.location.replace(destino || "./chamados.html");
+      });
+
+      direita.appendChild(selectSub);
+    }
+
     var btnSair = document.createElement("button");
     btnSair.type = "button";
     btnSair.textContent = "Sair";
@@ -102,16 +148,15 @@
       window.location.replace(PAGINA_LOGIN);
     });
 
+    direita.appendChild(btnSair);
+
     bar.appendChild(esquerda);
-    bar.appendChild(btnSair);
+    bar.appendChild(direita);
     document.body.insertBefore(bar, document.body.firstChild);
   }
 
-  window.addEventListener("DOMContentLoaded", function () {
-    montarBarraDevOuSessao();
-    revelarPagina();
-
-    if (sessao.role === "desenvolvimento") return;
+  function aplicarOcultamentoLinks() {
+    if (perfilEfetivo === "desenvolvimento") return;
 
     var mapaLinks = {
       "cadastros.html": ["administrativo", "desenvolvimento"],
@@ -124,15 +169,21 @@
     Array.prototype.forEach.call(document.querySelectorAll("a[href]"), function (a) {
       if (a.closest && a.closest("#ti-guarda-bar")) return;
       var href = (a.getAttribute("href") || "").replace(/^\.\//, "").toLowerCase();
-      if (mapaLinks[href] && mapaLinks[href].indexOf(sessao.role) === -1) {
+      if (mapaLinks[href] && mapaLinks[href].indexOf(perfilEfetivo) === -1) {
         a.style.display = "none";
       }
     });
+  }
+
+  window.addEventListener("DOMContentLoaded", function () {
+    montarBarraDevOuSessao();
+    aplicarOcultamentoLinks();
+    revelarPagina();
   });
 
-  // Fallback caso DOMContentLoaded já tenha disparado
   if (document.readyState === "interactive" || document.readyState === "complete") {
     montarBarraDevOuSessao();
+    aplicarOcultamentoLinks();
     revelarPagina();
   }
 })();
