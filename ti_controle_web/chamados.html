@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123b66">
+<link rel="icon" href="data:,">
+<title>TI Controle v4.0 — Central de Chamados</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:16px;font-family:Arial,sans-serif;background:#f1f4f8;color:#202b38}
+main{max-width:980px;margin:auto}
+header{background:#123b66;color:#fff;padding:20px;border-radius:14px;margin-bottom:16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+header h1{margin:0;font-size:22px}
+header p{margin:4px 0 0;font-size:13px;opacity:.92}
+.nav{display:flex;flex-wrap:wrap;gap:8px}
+.btn{display:inline-block;text-decoration:none;border:0;border-radius:8px;padding:10px 14px;font-size:14px;font-weight:bold;cursor:pointer;background:#123b66;color:#fff}
+.btn.outline{background:#fff;color:#123b66;border:1.5px solid #123b66}
+.btn.small{padding:7px 11px;font-size:13px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:#fff;border-radius:12px;padding:14px 16px;box-shadow:0 2px 8px #0001;border-left:4px solid #123b66}
+.kpi.aguardando{border-left-color:#d97706}
+.kpi.andamento{border-left-color:#dc2626}
+.kpi.finalizado{border-left-color:#16a34a}
+.kpi strong{display:block;font-size:24px;color:#123b66}
+.kpi span{font-size:12px;color:#64748b;font-weight:bold;text-transform:uppercase}
+.card{background:#fff;padding:18px;border-radius:12px;margin-bottom:15px;box-shadow:0 2px 8px #0001}
+.filtros{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;margin-bottom:12px}
+@media(max-width:700px){.filtros{grid-template-columns:1fr}}
+input,select{width:100%;padding:11px;border:1px solid #ccd4df;border-radius:8px;font-size:14px;background:#fff}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.tab{border:1.5px solid #123b66;background:#fff;color:#123b66;padding:8px 14px;border-radius:8px;font-weight:bold;font-size:13px;cursor:pointer}
+.tab.ativa{background:#123b66;color:#fff}
+.lista{display:grid;gap:10px}
+.item{border:1px solid #dce3ec;border-radius:10px;padding:14px;background:#fafbfd;display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
+.item.aguardando{border-left:5px solid #d97706}
+.item.andamento{border-left:5px solid #dc2626}
+.item.finalizado{border-left:5px solid #16a34a}
+.badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:bold;margin-left:6px}
+.badge.aguardando{background:#fef3c7;color:#92400e}
+.badge.andamento{background:#fee2e2;color:#991b1b}
+.badge.finalizado{background:#dcfce7;color:#166534}
+.small{font-size:13px;color:#667085;margin-top:4px}
+.meta-dir{text-align:right;font-size:12px;color:#475569}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Central de Chamados</h1>
+      <p>Fila unificada (mais novo para o mais antigo) • Aguardando, em atendimento e finalizados</p>
+    </div>
+    <div class="nav">
+      <a class="btn outline" href="./abrir-chamado.html" id="linkAbrir">+ Abrir chamado</a>
+      <a class="btn outline" href="./historico.html">Histórico / Mapa</a>
+      <a class="btn outline" href="./index.html">Execução</a>
+    </div>
+  </header>
+
+  <section class="kpis">
+    <div class="kpi aguardando"><span>Aguardando</span><strong id="kpiAguardando">0</strong></div>
+    <div class="kpi andamento"><span>Em atendimento</span><strong id="kpiAndamento">0</strong></div>
+    <div class="kpi finalizado"><span>Finalizados</span><strong id="kpiFinalizado">0</strong></div>
+    <div class="kpi"><span>Total filtrado</span><strong id="kpiTotal">0</strong></div>
+  </section>
+
+  <section class="card">
+    <div class="tabs" id="tabsStatus">
+      <button class="tab ativa" type="button" data-status="todos">Todos</button>
+      <button class="tab" type="button" data-status="aguardando">Aguardando atendimento</button>
+      <button class="tab" type="button" data-status="andamento">Em atendimento</button>
+      <button class="tab" type="button" data-status="finalizado">Finalizados</button>
+    </div>
+
+    <div class="filtros">
+      <input id="busca" type="search" placeholder="Buscar por ticket, loja, setor, contato ou volante...">
+      <select id="filtroVolante">
+        <option value="">Todos os volantes</option>
+      </select>
+      <select id="filtroResultado">
+        <option value="">Todos os resultados</option>
+        <option value="Solucionado">Solucionado</option>
+        <option value="Pendente">Pendente</option>
+      </select>
+    </div>
+
+    <div class="lista" id="listaChamados"></div>
+  </section>
+</main>
+
+<script>
+(function(){
+  var CHAMADOS_KEY = "ti_controle_chamados_v4";
+  var REGISTROS_KEY = "ti_controle_registros_v3";
+  var TECNICOS_KEY = "ti_controle_tecnicos_v4";
+
+  var sessao = {};
+  try { sessao = JSON.parse(sessionStorage.getItem("ti_sessao_v4") || "{}"); } catch (e) {}
+  if (sessao.role === "volante") {
+    var linkAbrir = document.getElementById("linkAbrir");
+    if (linkAbrir) linkAbrir.style.display = "none";
+  }
+
+  var statusAtivo = "todos";
+
+  function $(id){ return document.getElementById(id); }
+  function ler(k){
+    try { var d = JSON.parse(localStorage.getItem(k) || "[]"); return Array.isArray(d) ? d : []; }
+    catch (e) { return []; }
+  }
+  function esc(s){
+    return String(s || "").replace(/[&<>"']/g, function(ch){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch];
+    });
+  }
+  function parseDataBR(txt){
+    if (!txt) return 0;
+    var iso = Date.parse(txt);
+    if (!isNaN(iso)) return iso;
+    var m = String(txt).match(/(\d{2})\/(\d{2})\/(\d{4})(?:,\s*(\d{2}):(\d{2})(?::(\d{2}))?)?/);
+    if (!m) return 0;
+    return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]), Number(m[4] || 0), Number(m[5] || 0), Number(m[6] || 0)).getTime();
+  }
+
+  function carregarUnificado(){
+    var abertos = ler(CHAMADOS_KEY);
+    var concluidos = ler(REGISTROS_KEY);
+    var ticketsConcluidos = {};
+    var lista = [];
+
+    concluidos.forEach(function(r, idx){
+      if (r && r.ticket) ticketsConcluidos[String(r.ticket)] = true;
+      var ts = parseDataBR(r.finalizadoEm) || (idx + 1);
+      lista.push({
+        id: "reg_" + idx,
+        ticket: r.ticket || "",
+        lojaNome: r.loja || "",
+        baseNome: r.base || "",
+        setor: r.setor || "Não informado",
+        contatoLoja: r.contatoLoja || "-",
+        telefoneLoja: r.telefoneLoja || "-",
+        volanteNome: r.tecnico || "-",
+        contatoVolante: r.contatoVolante || "",
+        observacoes: r.observacao || "",
+        resultado: r.resultado || "",
+        dataRef: r.finalizadoEm || "",
+        ts: ts,
+        grupo: "finalizado",
+        statusLabel: "Finalizado"
+      });
+    });
+
+    abertos.forEach(function(c, idx){
+      if (!c) return;
+      var jaFinalizado = Boolean(c.ticket && ticketsConcluidos[String(c.ticket)] && c.status === "concluido");
+      var grupo = jaFinalizado ? "finalizado" : (c.status === "em_atendimento" ? "andamento" : "aguardando");
+      var ts = Date.parse(c.aberturaIso || "") || parseDataBR(c.aberturaEm) || (idx + 1);
+      lista.push({
+        id: c.id || ("ch_" + idx),
+        ticket: c.ticket || "",
+        lojaNome: c.lojaNome || "",
+        baseNome: c.baseNome || "",
+        setor: c.setor || "",
+        contatoLoja: c.contatoLoja || "-",
+        telefoneLoja: c.telefoneLoja || "-",
+        volanteNome: c.volanteNome || "Aguardando volante",
+        contatoVolante: c.contatoVolante || "",
+        observacoes: c.observacoes || "",
+        resultado: c.resultado || "",
+        dataRef: c.aberturaEm || "",
+        ts: ts,
+        grupo: grupo,
+        statusLabel: grupo === "finalizado" ? "Finalizado" : (grupo === "andamento" ? "Em atendimento" : "Aguardando atendimento")
+      });
+    });
+
+    if (sessao.role === "volante" && sessao.usuario) {
+      var u = sessao.usuario.toLowerCase();
+      lista = lista.filter(function(item){
+        return String(item.volanteNome || "").toLowerCase().indexOf(u) !== -1;
+      });
+    }
+
+    // Mais novo para o mais antigo
+    lista.sort(function(a, b){ return b.ts - a.ts; });
+    return lista;
+  }
+
+  function popularFiltroVolantes(itens){
+    var sel = $("filtroVolante");
+    var atual = sel.value;
+    var nomes = {};
+    ler(TECNICOS_KEY).forEach(function(t){ if (t && t.nome) nomes[t.nome] = true; });
+    itens.forEach(function(i){ if (i.volanteNome && i.volanteNome !== "Aguardando volante" && i.volanteNome !== "-") nomes[i.volanteNome] = true; });
+
+    var ordenados = Object.keys(nomes).sort(function(a, b){ return a.localeCompare(b, "pt-BR"); });
+    sel.innerHTML = '<option value="">Todos os volantes</option>' + ordenados.map(function(n){
+      return '<option value="' + esc(n) + '">' + esc(n) + '</option>';
+    }).join("");
+    if (atual && nomes[atual]) sel.value = atual;
+  }
+
+  function render(){
+    var todos = carregarUnificado();
+    popularFiltroVolantes(todos);
+
+    var termo = ($("busca").value || "").trim().toLowerCase();
+    var volanteSel = $("filtroVolante").value;
+    var resultadoSel = $("filtroResultado").value;
+
+    var baseFiltro = todos.filter(function(item){
+      if (volanteSel && item.volanteNome !== volanteSel) return false;
+      if (resultadoSel && item.resultado !== resultadoSel) return false;
+      if (!termo) return true;
+      var hay = [item.ticket, item.lojaNome, item.baseNome, item.setor, item.contatoLoja, item.telefoneLoja, item.volanteNome, item.observacoes]
+        .join(" ").toLowerCase();
+      return hay.indexOf(termo) !== -1;
+    });
+
+    $("kpiAguardando").textContent = baseFiltro.filter(function(i){ return i.grupo === "aguardando"; }).length;
+    $("kpiAndamento").textContent = baseFiltro.filter(function(i){ return i.grupo === "andamento"; }).length;
+    $("kpiFinalizado").textContent = baseFiltro.filter(function(i){ return i.grupo === "finalizado"; }).length;
+    $("kpiTotal").textContent = baseFiltro.length;
+
+    var exibidos = statusAtivo === "todos"
+      ? baseFiltro
+      : baseFiltro.filter(function(i){ return i.grupo === statusAtivo; });
+
+    var el = $("listaChamados");
+    if (!exibidos.length) {
+      el.innerHTML = '<div class="small">Nenhum chamado encontrado para os filtros selecionados.</div>';
+      return;
+    }
+
+    el.innerHTML = exibidos.map(function(item){
+      return (
+        '<div class="item ' + item.grupo + '">' +
+          '<div>' +
+            '<strong>Ticket ' + esc(item.ticket) + '</strong> — ' + esc(item.lojaNome || "Loja não informada") +
+            '<span class="badge ' + item.grupo + '">' + esc(item.statusLabel) + '</span>' +
+            (item.resultado ? '<span class="badge" style="background:#eaf1f8;color:#123b66">' + esc(item.resultado) + '</span>' : '') +
+            '<div class="small">Setor: ' + esc(item.setor) + ' • Contato loja: ' + esc(item.contatoLoja) + ' (' + esc(item.telefoneLoja) + ')</div>' +
+            '<div class="small">Volante: <strong>' + esc(item.volanteNome) + '</strong>' + (item.contatoVolante ? ' • ' + esc(item.contatoVolante) : '') + '</div>' +
+            (item.observacoes ? '<div class="small">Obs.: ' + esc(item.observacoes) + '</div>' : '') +
+          '</div>' +
+          '<div class="meta-dir">' +
+            '<div>' + esc(item.dataRef || "-") + '</div>' +
+            (item.grupo === "finalizado" ? '<a class="btn outline small" style="margin-top:8px" href="./historico.html">Ver no histórico</a>' : '') +
+          '</div>' +
+        '</div>'
+      );
+    }).join("");
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll("#tabsStatus .tab"), function(tab){
+    tab.addEventListener("click", function(){
+      statusAtivo = tab.getAttribute("data-status");
+      Array.prototype.forEach.call(document.querySelectorAll("#tabsStatus .tab"), function(t){
+        t.classList.toggle("ativa", t === tab);
+      });
+      render();
+    });
+  });
+
+  $("busca").addEventListener("input", render);
+  $("filtroVolante").addEventListener("change", render);
+  $("filtroResultado").addEventListener("change", render);
+
+  render();
+})();
+</script>
+</body>
+</html>
