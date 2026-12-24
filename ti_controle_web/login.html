@@ -3,73 +3,295 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TI Controle v4.0 — Acesso</title>
+<meta name="theme-color" content="#123b66">
+<link rel="icon" href="data:,">
+<title>TI Controle v4.0 — Acesso (Modo Apresentação)</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:grid;place-items:center;padding:16px;font-family:Arial,sans-serif;background:#f1f4f8;color:#202b38}
-.card{width:100%;max-width:420px;background:#fff;border-radius:14px;padding:24px;box-shadow:0 6px 24px rgba(18,59,102,.12)}
+body{margin:0;min-height:100vh;padding:16px;font-family:Arial,sans-serif;background:#f1f4f8;color:#202b38;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.demo-banner{width:100%;max-width:460px;background:#fef3c7;color:#92400e;border:1px solid #f59e0b;border-radius:10px;padding:10px 14px;font-size:13px;font-weight:bold;text-align:center;margin-bottom:12px}
+.card{width:100%;max-width:460px;background:#fff;border-radius:14px;padding:24px;box-shadow:0 6px 24px rgba(18,59,102,.12)}
 h1{margin:0 0 6px;font-size:22px;color:#123b66}
-p{margin:0 0 18px;font-size:14px;color:#64748b}
-label{display:block;font-weight:bold;font-size:13px;margin:12px 0 5px}
-input,select{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:8px;font-size:15px}
-button{width:100%;margin-top:16px;padding:13px;border:0;border-radius:8px;background:#123b66;color:#fff;font-size:15px;font-weight:bold;cursor:pointer}
-.msg{margin-top:12px;font-size:13px;color:#b91c1c;min-height:18px}
+p{margin:0 0 16px;font-size:14px;color:#64748b}
+label{display:block;font-weight:bold;font-size:13px;margin:12px 0 5px;color:#334155}
+input,select{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:8px;font-size:15px;background:#fff}
+button{width:100%;margin-top:14px;padding:13px;border:0;border-radius:8px;background:#123b66;color:#fff;font-size:15px;font-weight:bold;cursor:pointer}
+button.secondary{background:#526579;margin-top:8px}
+button.outline{background:#fff;color:#123b66;border:1.5px solid #123b66;margin-top:8px}
+.msg{margin-top:12px;font-size:13px;color:#b91c1c;min-height:18px;white-space:pre-line}
+.ok{color:#0f766e;font-weight:bold}
+.demo-box{margin-top:18px;padding-top:14px;border-top:1px solid #e2e8f0;font-size:12.5px;color:#475569}
+.demo-box strong{color:#123b66}
+.cred-list{display:grid;gap:6px;margin-top:8px}
+.cred-item{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px}
+.cred-item button{width:auto;margin:0;padding:5px 10px;font-size:12px}
+.modal-backdrop{position:fixed;inset:0;background:rgba(15,23,42,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
+.modal-backdrop.open{display:flex}
+.modal{width:100%;max-width:420px;background:#fff;border-radius:14px;padding:22px;box-shadow:0 12px 32px rgba(0,0,0,.22)}
+.small{font-size:12px;color:#64748b;margin-top:6px}
 </style>
 </head>
 <body>
-<main class="card">
-  <h1>TI Controle v4.0</h1>
-  <p>Entre com suas credenciais para carregar as permissões do perfil.</p>
+  <div class="demo-banner">
+    MODO APRESENTAÇÃO — Sem conexão com banco • Dados fictícios locais
+  </div>
 
-  <form id="formLogin">
-    <label for="usuario">Usuário ou e-mail</label>
-    <input id="usuario" required autocomplete="username" placeholder="ex.: volante.sp">
+  <main class="card">
+    <h1>TI Controle v4.0</h1>
+    <p>Entre com uma conta fictícia de demonstração para testar os perfis.</p>
 
-    <label for="senha">Senha</label>
-    <input id="senha" type="password" required autocomplete="current-password" placeholder="••••••••">
+    <form id="formLogin">
+      <label for="usuario">Usuário</label>
+      <input id="usuario" required autocomplete="username" placeholder="ex.: demo.dev">
 
-    <label for="perfilDemo">Perfil (somente homologação local sem API)</label>
-    <select id="perfilDemo">
-      <option value="volante">Volante (corridas + histórico próprio)</option>
-      <option value="tecnico">Técnico (abertura e despacho)</option>
-      <option value="administrativo">Administrativo (cadastros, mapa Brasil, dashboard, despacho)</option>
-      <option value="desenvolvimento">Desenvolvimento (acesso total + despacho)</option>
-    </select>
+      <label for="senha">Senha</label>
+      <input id="senha" type="password" required autocomplete="current-password" placeholder="••••••••">
 
-    <button type="submit">Entrar</button>
-    <div class="msg" id="msg"></div>
-  </form>
-</main>
+      <button type="submit">Entrar</button>
+      <div class="msg" id="msg"></div>
+    </form>
+
+    <div class="demo-box">
+      <strong>Contas fictícias para teste (clique para preencher):</strong>
+      <div class="cred-list">
+        <div class="cred-item">
+          <span><strong>Desenvolvimento:</strong> demo.dev / Demo@123</span>
+          <button type="button" class="outline" data-user="demo.dev" data-pass="Demo@123">Usar</button>
+        </div>
+        <div class="cred-item">
+          <span><strong>Administrativo:</strong> demo.admin / Demo@123</span>
+          <button type="button" class="outline" data-user="demo.admin" data-pass="Demo@123">Usar</button>
+        </div>
+        <div class="cred-item">
+          <span><strong>Técnico (CSC):</strong> demo.csc / Demo@123</span>
+          <button type="button" class="outline" data-user="demo.csc" data-pass="Demo@123">Usar</button>
+        </div>
+        <div class="cred-item">
+          <span><strong>Volante:</strong> demo.volante / Demo@123</span>
+          <button type="button" class="outline" data-user="demo.volante" data-pass="Demo@123">Usar</button>
+        </div>
+      </div>
+
+      <button type="button" class="secondary" id="btnResetDemo">Restaurar dados fictícios de apresentação</button>
+      <div class="small">Na produção (Supabase), o bloqueio de rotas e a troca de senha ocorrem no servidor.</div>
+    </div>
+  </main>
+
+  <!-- Modal de troca obrigatória de senha (simulação de 1º acesso) -->
+  <div class="modal-backdrop" id="modalTrocaSenha" aria-hidden="true">
+    <div class="modal">
+      <h2 style="margin:0 0 6px;font-size:19px;color:#123b66">Troca de senha obrigatória</h2>
+      <p style="margin:0 0 12px;font-size:13px;color:#64748b">
+        Primeiro acesso detectado para <strong id="usuarioTrocaLabel"></strong>. Defina uma nova senha para continuar.
+      </p>
+      <form id="formTrocaSenha">
+        <label for="novaSenha">Nova senha (mín. 6 caracteres)</label>
+        <input id="novaSenha" type="password" required minlength="6" placeholder="Nova senha de teste">
+
+        <label for="confirmaSenha">Confirmar nova senha</label>
+        <input id="confirmaSenha" type="password" required minlength="6" placeholder="Repita a nova senha">
+
+        <button type="submit">Salvar nova senha e entrar</button>
+        <button type="button" class="outline" id="btnCancelarTroca">Cancelar</button>
+        <div class="msg" id="msgTroca"></div>
+      </form>
+    </div>
+  </div>
 
 <script>
 (function(){
-  var ROTAS = {
-    volante: "./index.html",
-    tecnico: "./despacho.html",
-    administrativo: "./admin-mapa.html",
-    desenvolvimento: "./admin-mapa.html"
+  var DEMO_USERS_KEY = "ti_controle_demo_users_v4";
+  var DEMO_SEEDED_KEY = "ti_controle_demo_seeded_v4";
+  var SESSAO_KEY = "ti_sessao_v4";
+  var CHAMADOS_KEY = "ti_controle_chamados_v4";
+  var CAD_KEYS = {
+    bases: "ti_controle_bases_v4",
+    lojas: "ti_controle_lojas_v4",
+    tecnicos: "ti_controle_tecnicos_v4"
   };
 
-  document.getElementById("formLogin").addEventListener("submit", function(e){
+  var ROTAS = {
+    volante: "./index.html",
+    tecnico: "./abrir-chamado.html",
+    administrativo: "./chamados.html",
+    desenvolvimento: "./chamados.html"
+  };
+
+  var CONTAS_PADRAO = [
+    { id: "u_dev", usuario: "demo.dev", nome: "Dev Demonstração", senha: "Demo@123", role: "desenvolvimento", mustChangePassword: true, presenca: "ativo" },
+    { id: "u_adm", usuario: "demo.admin", nome: "Admin Demonstração", senha: "Demo@123", role: "administrativo", mustChangePassword: false, presenca: "ativo" },
+    { id: "u_csc", usuario: "demo.csc", nome: "CSC Demonstração", senha: "Demo@123", role: "tecnico", mustChangePassword: false, presenca: "ativo" },
+    { id: "u_vol", usuario: "demo.volante", nome: "Volante Demonstração", senha: "Demo@123", role: "volante", mustChangePassword: false, presenca: "online", telefone: "(11) 98888-0001" }
+  ];
+
+  var usuarioPendenteTroca = null;
+
+  function $(id){ return document.getElementById(id); }
+
+  function lerJSON(chave, fallback){
+    try {
+      var raw = localStorage.getItem(chave);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (e) { return fallback; }
+  }
+
+  function gravarJSON(chave, valor){
+    try { localStorage.setItem(chave, JSON.stringify(valor)); } catch (e) {}
+  }
+
+  function seedDadosFicticios(forcar){
+    if (forcar || !localStorage.getItem(DEMO_USERS_KEY)) {
+      gravarJSON(DEMO_USERS_KEY, CONTAS_PADRAO);
+    }
+
+    if (forcar || !localStorage.getItem(DEMO_SEEDED_KEY)) {
+      var basesDemo = [
+        { id: "b_sp", codigo: "BASE-SP01", nome: "Base São Paulo Central", cep: "01001-000", cidade: "São Paulo", uf: "SP", lat: -23.5505, lng: -46.6333 },
+        { id: "b_rj", codigo: "BASE-RJ01", nome: "Base Rio Centro", cep: "20040-002", cidade: "Rio de Janeiro", uf: "RJ", lat: -22.9068, lng: -43.1729 }
+      ];
+      var lojasDemo = [
+        { id: "l_01", codigo: "LJ-101", nome: "Loja Paulista 101", cep: "01310-100", cidade: "São Paulo", uf: "SP", contato: "Carla (Gerente)", telefone: "(11) 3333-1010", lat: -23.5614, lng: -46.6559 },
+        { id: "l_02", codigo: "LJ-102", nome: "Loja Moema 102", cep: "04077-000", cidade: "São Paulo", uf: "SP", contato: "Rafael (Subgerente)", telefone: "(11) 3333-1020", lat: -23.6001, lng: -46.6656 },
+        { id: "l_03", codigo: "LJ-201", nome: "Loja Copacabana 201", cep: "22041-011", cidade: "Rio de Janeiro", uf: "RJ", contato: "Bruno (Supervisor)", telefone: "(21) 2222-2010", lat: -22.9711, lng: -43.1822 }
+      ];
+      var tecnicosDemo = [
+        { id: "u_vol", nome: "Volante Demonstração", telefone: "(11) 98888-0001", baseFixaId: "b_sp", lojasPermitidasIds: ["l_01", "l_02"], presenca: "online", lat: -23.555, lng: -46.64 },
+        { id: "t_02", nome: "Carlos Volante (Folga)", telefone: "(21) 97777-0002", baseFixaId: "b_rj", lojasPermitidasIds: ["l_03"], presenca: "offline", lat: -22.9068, lng: -43.1729 }
+      ];
+      var chamadosDemo = [
+        {
+          id: "ch_demo_1",
+          ticket: "1000000000000001",
+          aberturaEm: new Date(Date.now() - 3600000).toLocaleString("pt-BR"),
+          aberturaIso: new Date(Date.now() - 3600000).toISOString(),
+          abertoPorRole: "tecnico",
+          abertoPorUsuario: "demo.csc",
+          setor: "PDV / Frente de Caixa",
+          lojaId: "l_01",
+          lojaNome: "Loja Paulista 101",
+          baseId: "b_sp",
+          baseNome: "Base São Paulo Central",
+          contatoLoja: "Carla (Gerente)",
+          telefoneLoja: "(11) 3333-1010",
+          volanteId: "u_vol",
+          volanteNome: "Volante Demonstração",
+          contatoVolante: "(11) 98888-0001",
+          observacoes: "PDV 03 sem comunicação com TEF (dado fictício).",
+          status: "despachado"
+        }
+      ];
+
+      gravarJSON(CAD_KEYS.bases, basesDemo);
+      gravarJSON(CAD_KEYS.lojas, lojasDemo);
+      gravarJSON(CAD_KEYS.tecnicos, tecnicosDemo);
+      if (forcar || !localStorage.getItem(CHAMADOS_KEY)) {
+        gravarJSON(CHAMADOS_KEY, chamadosDemo);
+      }
+      localStorage.setItem(DEMO_SEEDED_KEY, "1");
+    }
+  }
+
+  function concluirLogin(conta){
+    var sessao = {
+      id: conta.id,
+      usuario: conta.usuario,
+      nome: conta.nome,
+      role: conta.role,
+      presenca: conta.role === "volante" ? "online" : "ativo",
+      modoDemo: true,
+      loginEm: new Date().toISOString()
+    };
+    sessionStorage.setItem(SESSAO_KEY, JSON.stringify(sessao));
+    window.location.href = ROTAS[conta.role] || "./index.html";
+  }
+
+  function abrirModalTroca(conta){
+    usuarioPendenteTroca = conta;
+    $("usuarioTrocaLabel").textContent = conta.usuario + " (" + conta.role + ")";
+    $("novaSenha").value = "";
+    $("confirmaSenha").value = "";
+    $("msgTroca").textContent = "";
+    $("modalTrocaSenha").classList.add("open");
+    $("modalTrocaSenha").setAttribute("aria-hidden", "false");
+    $("novaSenha").focus();
+  }
+
+  function fecharModalTroca(){
+    usuarioPendenteTroca = null;
+    $("modalTrocaSenha").classList.remove("open");
+    $("modalTrocaSenha").setAttribute("aria-hidden", "true");
+  }
+
+  $("formLogin").addEventListener("submit", function(e){
     e.preventDefault();
-    var usuario = document.getElementById("usuario").value.trim();
-    var senha = document.getElementById("senha").value;
-    var role = document.getElementById("perfilDemo").value;
-    if (!usuario || !senha) {
-      document.getElementById("msg").textContent = "Informe usuário e senha.";
+    var usuario = ($("usuario").value || "").trim().toLowerCase();
+    var senha = $("senha").value;
+    var usuarios = lerJSON(DEMO_USERS_KEY, CONTAS_PADRAO);
+
+    var conta = usuarios.find(function(u){
+      return u.usuario.toLowerCase() === usuario && u.senha === senha;
+    });
+
+    if (!conta) {
+      $("msg").className = "msg";
+      $("msg").textContent = "Usuário ou senha inválidos para o modo apresentação.";
       return;
     }
 
-    // Em produção: substituir por POST /api/auth/login (JWT/HttpOnly cookie) e validar role no servidor.
-    var sessao = {
-      usuario: usuario,
-      role: role,
-      presenca: role === "volante" ? "online" : "ativo",
-      loginEm: new Date().toISOString()
-    };
-    sessionStorage.setItem("ti_sessao_v4", JSON.stringify(sessao));
-    window.location.href = ROTAS[role] || "./index.html";
+    if (conta.mustChangePassword) {
+      $("msg").textContent = "";
+      abrirModalTroca(conta);
+      return;
+    }
+
+    concluirLogin(conta);
   });
+
+  $("formTrocaSenha").addEventListener("submit", function(e){
+    e.preventDefault();
+    if (!usuarioPendenteTroca) return;
+    var nova = $("novaSenha").value;
+    var conf = $("confirmaSenha").value;
+
+    if (nova.length < 6) {
+      $("msgTroca").textContent = "A nova senha deve ter pelo menos 6 caracteres.";
+      return;
+    }
+    if (nova !== conf) {
+      $("msgTroca").textContent = "A confirmação não confere com a nova senha.";
+      return;
+    }
+
+    var usuarios = lerJSON(DEMO_USERS_KEY, CONTAS_PADRAO);
+    var atualizada = null;
+    usuarios = usuarios.map(function(u){
+      if (u.id !== usuarioPendenteTroca.id) return u;
+      atualizada = Object.assign({}, u, { senha: nova, mustChangePassword: false });
+      return atualizada;
+    });
+
+    gravarJSON(DEMO_USERS_KEY, usuarios);
+    fecharModalTroca();
+    if (atualizada) concluirLogin(atualizada);
+  });
+
+  $("btnCancelarTroca").addEventListener("click", fecharModalTroca);
+
+  Array.prototype.forEach.call(document.querySelectorAll(".cred-item button"), function(btn){
+    btn.addEventListener("click", function(){
+      $("usuario").value = btn.getAttribute("data-user") || "";
+      $("senha").value = btn.getAttribute("data-pass") || "";
+      $("msg").textContent = "";
+    });
+  });
+
+  $("btnResetDemo").addEventListener("click", function(){
+    seedDadosFicticios(true);
+    $("msg").className = "msg ok";
+    $("msg").textContent = "Dados fictícios e contas de demonstração restaurados.";
+  });
+
+  seedDadosFicticios(false);
 })();
 </script>
 </body>
