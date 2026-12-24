@@ -21,12 +21,18 @@
   }
 
   function paginaAtual() {
-    var parte = (window.location.pathname || "").split("/").pop();
-    return parte || "index.html";
+    var parte = (window.location.pathname || "").split("/").filter(Boolean).pop() || "index.html";
+    if (parte.indexOf(".") === -1) parte = parte + ".html";
+    return parte.toLowerCase();
   }
 
   var arquivo = paginaAtual();
   if (arquivo === "login.html") return;
+
+  // Evita piscar tela proibida antes de validar o perfil
+  if (document.documentElement) {
+    document.documentElement.style.visibility = "hidden";
+  }
 
   var sessao = lerSessao();
   if (!sessao || !sessao.role) {
@@ -38,6 +44,12 @@
   if (permitidos && permitidos.indexOf(sessao.role) === -1) {
     window.location.replace(ROTAS_PADRAO[sessao.role] || PAGINA_LOGIN);
     return;
+  }
+
+  function revelarPagina() {
+    if (document.documentElement) {
+      document.documentElement.style.visibility = "";
+    }
   }
 
   function montarBarraDevOuSessao() {
@@ -69,11 +81,11 @@
     esquerda.appendChild(badge);
 
     links.forEach(function (item) {
-      if (links.length && item.roles.indexOf(sessao.role) === -1) return;
+      if (item.roles.indexOf(sessao.role) === -1) return;
       var a = document.createElement("a");
       a.href = item.href;
       a.textContent = item.label;
-      var ativo = arquivo === item.href.replace(/^\.\//, "");
+      var ativo = arquivo === item.href.replace(/^\.\//, "").toLowerCase();
       a.style.cssText = [
         "text-decoration:none;padding:5px 10px;border-radius:6px;font-weight:bold;",
         ativo ? "background:#f59e0b;color:#111827;" : "background:#fff;color:#0b2540;"
@@ -97,6 +109,7 @@
 
   window.addEventListener("DOMContentLoaded", function () {
     montarBarraDevOuSessao();
+    revelarPagina();
 
     if (sessao.role === "desenvolvimento") return;
 
@@ -110,10 +123,16 @@
 
     Array.prototype.forEach.call(document.querySelectorAll("a[href]"), function (a) {
       if (a.closest && a.closest("#ti-guarda-bar")) return;
-      var href = (a.getAttribute("href") || "").replace(/^\.\//, "");
+      var href = (a.getAttribute("href") || "").replace(/^\.\//, "").toLowerCase();
       if (mapaLinks[href] && mapaLinks[href].indexOf(sessao.role) === -1) {
         a.style.display = "none";
       }
     });
   });
+
+  // Fallback caso DOMContentLoaded já tenha disparado
+  if (document.readyState === "interactive" || document.readyState === "complete") {
+    montarBarraDevOuSessao();
+    revelarPagina();
+  }
 })();
