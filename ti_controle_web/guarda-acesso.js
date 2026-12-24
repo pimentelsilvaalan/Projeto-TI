@@ -61,6 +61,28 @@
     }
   }
 
+  function removerBotoesTrocarPerfilAntigos() {
+    var candidatos = document.querySelectorAll("header button, header a, nav button, nav a, button, a");
+    Array.prototype.forEach.call(candidatos, function (el) {
+      if (el.closest && el.closest("#ti-guarda-bar")) return;
+      var texto = (el.textContent || "").trim().toLowerCase().replace(/\s+/g, " ");
+      var id = (el.id || "").toLowerCase();
+      var dataAcao = (el.getAttribute("data-acao") || el.getAttribute("data-action") || "").toLowerCase();
+      var onclick = (el.getAttribute("onclick") || "").toLowerCase();
+      var ehTrocarPerfil =
+        texto === "trocar perfil" ||
+        texto === "qa / perfis" ||
+        id.indexOf("trocarperfil") !== -1 ||
+        id.indexOf("trocar-perfil") !== -1 ||
+        dataAcao.indexOf("trocar") !== -1 ||
+        onclick.indexOf("login.html") !== -1 && texto.indexOf("perfil") !== -1;
+
+      if (ehTrocarPerfil) {
+        el.remove();
+      }
+    });
+  }
+
   function montarBarraDevOuSessao() {
     if (document.getElementById("ti-guarda-bar")) return;
 
@@ -84,9 +106,7 @@
     var esquerda = document.createElement("div");
     esquerda.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:6px;";
 
-    var rotuloSessao = isDev
-      ? "desenvolvimento/" + viewAs
-      : sessao.role;
+    var rotuloSessao = isDev ? "desenvolvimento/" + viewAs : sessao.role;
 
     var badge = document.createElement("span");
     badge.textContent = (sessao.usuario || sessao.nome || "Usuário") + " • " + rotuloSessao;
@@ -130,9 +150,7 @@
         var escolhida = selectSub.value;
         sessao.viewAs = escolhida;
         gravarSessao(sessao);
-        var destino = escolhida === "full"
-          ? ROTAS_PADRAO.desenvolvimento
-          : ROTAS_PADRAO[escolhida];
+        var destino = escolhida === "full" ? ROTAS_PADRAO.desenvolvimento : ROTAS_PADRAO[escolhida];
         window.location.replace(destino || "./chamados.html");
       });
 
@@ -175,15 +193,26 @@
     });
   }
 
-  window.addEventListener("DOMContentLoaded", function () {
+  function observarBotoesTardios() {
+    if (typeof MutationObserver === "undefined" || !document.body) return;
+    var obs = new MutationObserver(function () {
+      removerBotoesTrocarPerfilAntigos();
+    });
+    obs.observe(document.body, { childList: true, subtree: true });
+    setTimeout(function () { obs.disconnect(); }, 4000);
+  }
+
+  function inicializar() {
     montarBarraDevOuSessao();
+    removerBotoesTrocarPerfilAntigos();
     aplicarOcultamentoLinks();
+    observarBotoesTardios();
     revelarPagina();
-  });
+  }
+
+  window.addEventListener("DOMContentLoaded", inicializar);
 
   if (document.readyState === "interactive" || document.readyState === "complete") {
-    montarBarraDevOuSessao();
-    aplicarOcultamentoLinks();
-    revelarPagina();
+    inicializar();
   }
 })();
