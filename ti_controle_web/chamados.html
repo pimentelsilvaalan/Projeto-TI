@@ -13,7 +13,7 @@ body{margin:0;padding:16px;font-family:Arial,sans-serif;background:#f1f4f8;color
 .wrap{max-width:1040px;margin:0 auto}
 header{background:#123b66;color:#fff;padding:18px 22px;border-radius:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
 header h1{margin:0;font-size:21px}
-header p{margin:4px 0 0;font-size:13px;opacity:.9;max-width:620px}
+header p{margin:4px 0 0;font-size:13px;opacity:.9;max-width:640px}
 .nav{display:flex;gap:8px;flex-wrap:wrap}
 .nav a{color:#123b66;background:#fff;text-decoration:none;padding:9px 13px;border-radius:8px;font-weight:bold;font-size:13px}
 .card{background:#fff;border-radius:12px;padding:18px;box-shadow:0 2px 10px rgba(0,0,0,.06);margin-top:14px}
@@ -32,6 +32,7 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
 .badge.pendente{background:#ffedd5;color:#9a3412}
 .badge.concluido{background:#dcfce7;color:#166534}
 .badge.reaberto{background:#dbeafe;color:#1e40af}
+.badge.limite{background:#fee2e2;color:#991b1b}
 .meta{font-size:13px;color:#475569;line-height:1.45}
 .acoes{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .acoes select{width:auto;min-width:230px}
@@ -44,7 +45,7 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
   <header>
     <div>
       <h1>Chamados — Fila Unificada</h1>
-      <p>Acompanhamento, despacho para volantes (limite de 1 chamado ativo por técnico), reabertura em ciclos de 6 etapas e atualização de status</p>
+      <p>Despacho (limite de 1 ativo por técnico), reabertura única (máx. 12 etapas) e atualização de status</p>
     </div>
     <div class="nav">
       <a href="./abrir-chamado.html">Abrir chamado</a>
@@ -87,6 +88,8 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
   var SESSAO_KEY = "ti_sessao_v4";
   var STATUS_ATIVOS = ["aberto", "despachado", "em_atendimento"];
   var STATUS_BLOQUEIO_TECNICO = ["folga", "ferias", "afastado", "inativo", "indisponivel"];
+  var MAX_ETAPAS = 12;
+  var MAX_CICLOS = 2;
 
   function $(id){ return document.getElementById(id); }
   function ler(k){
@@ -176,28 +179,49 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
     gravar(TEC_KEY, tecs);
   }
 
-  function calcularCicloAoReabrir(chamado, novoStatus){
+  function jaEsgotouReabertura(chamado){
+    if (!chamado) return false;
+    var totalEtapas = Array.isArray(chamado.etapas) ? chamado.etapas.length : 0;
+    var ciclo = Number(chamado.cicloAtual || 1);
+    return !!(chamado.reaberto || ciclo >= MAX_CICLOS || totalEtapas >= MAX_ETAPAS);
+  }
+
+  function avaliarReabertura(chamado, novoStatus){
     var etapas = Array.isArray(chamado.etapas) ? chamado.etapas : [];
-    var statusAnterior = chamado.status || "aberto";
-    var cicloAtual = Number(chamado.cicloAtual || 1);
-    if (isNaN(cicloAtual) || cicloAtual < 1) cicloAtual = 1;
-
-    var estavaEncerrado = statusAnterior === "concluido" || statusAnterior === "pendente" || !!chamado.fechamento;
+    var statusAtual = chamado.status || "aberto";
     var indoParaAtivo = STATUS_ATIVOS.indexOf(novoStatus) !== -1;
+    var estavaEncerrado = statusAtual === "concluido" || statusAtual === "pendente" || !!chamado.fechamento;
 
-    if (indoParaAtivo && estavaEncerrado) {
-      var proximoCiclo = Math.max(cicloAtual + 1, Math.floor(etapas.length / 6) + 1);
-      if (etapas.length > 0 && etapas.length % 6 === 0 && proximoCiclo * 6 <= etapas.length) {
-        proximoCiclo = (etapas.length / 6) + 1;
+    if (!indoParaAtivo) return { permitido: true, reabriuAgora: false };
+
+    if (etapas.length >= MAX_ETAPAS && estavaEncerrado) {
+      return {
+        permitido: false,
+        motivo: "Limite máximo atingido: este chamado já concluiu as 12 etapas (reabertura única) e não pode ser reaberto."
+      };
+    }
+
+    if (estavaEncerrado) {
+      if (jaEsgotouReabertura(chamado)) {
+        return {
+          permitido: false,
+          motivo: "Este chamado já utilizou sua única reabertura permitida (máx. 12 etapas)."
+        };
       }
-      chamado.cicloAtual = proximoCiclo;
+      chamado.cicloAtual = 2;
       chamado.reaberto = true;
       chamado.reabertoEm = new Date().toLocaleString("pt-BR");
-    } else if (indoParaAtivo && etapas.length >= cicloAtual * 6) {
-      chamado.cicloAtual = Math.floor(etapas.length / 6) + 1;
+      return { permitido: true, reabriuAgora: true };
+    }
+
+    if (etapas.length >= 6 && Number(chamado.cicloAtual || 1) < 2) {
+      chamado.cicloAtual = 2;
       chamado.reaberto = true;
       chamado.reabertoEm = chamado.reabertoEm || new Date().toLocaleString("pt-BR");
+      return { permitido: true, reabriuAgora: true };
     }
+
+    return { permitido: true, reabriuAgora: false };
   }
 
   function render(){
@@ -227,7 +251,9 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
         var presencaAtual = tecAtual ? obterPresencaRealTecnico(tecAtual, chamados, tecs) : "offline";
         var nomeExibido = (tecAtual && tecAtual.nome) || c.volanteNome || "Não atribuído";
         var totalEtapas = Array.isArray(c.etapas) ? c.etapas.length : 0;
-        var ciclo = Number(c.cicloAtual || Math.max(1, Math.ceil(totalEtapas / 6)));
+        var ciclo = Number(c.cicloAtual || (totalEtapas > 6 ? 2 : 1));
+        var encerrado = c.status === "concluido" || c.status === "pendente";
+        var bloqueiaReabertura = encerrado && jaEsgotouReabertura(c);
 
         var optionsTec = '<option value="">Sem volante atribuído</option>' + tecs.map(function(t){
           var sel = tecAtual && String(t.id) === String(tecAtual.id) ? " selected" : "";
@@ -241,14 +267,15 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
           return '<option value="' + esc(t.id) + '"' + sel + disabled + '>' + esc(t.nome + " (" + presReal + ")" + sufixo) + '</option>';
         }).join("");
 
+        var opcoesStatus = ["aberto","despachado","em_atendimento","pendente","concluido"].map(function(st){
+          var desabilitarSt = bloqueiaReabertura && STATUS_ATIVOS.indexOf(st) !== -1 ? " disabled" : "";
+          return '<option value="' + st + '"' + (c.status === st ? " selected" : "") + desabilitarSt + '>' + st + '</option>';
+        }).join("");
+
         var controles = podeDespachar
           ? '<div class="acoes">' +
               '<select data-acao="volante" data-id="' + esc(c.id) + '">' + optionsTec + '</select>' +
-              '<select data-acao="status" data-id="' + esc(c.id) + '">' +
-                ["aberto","despachado","em_atendimento","pendente","concluido"].map(function(st){
-                  return '<option value="' + st + '"' + (c.status === st ? " selected" : "") + '>' + st + '</option>';
-                }).join("") +
-              '</select>' +
+              '<select data-acao="status" data-id="' + esc(c.id) + '">' + opcoesStatus + '</select>' +
             '</div>'
           : "";
 
@@ -256,19 +283,23 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
           ? "badge concluido"
           : (c.status === "pendente" ? "badge pendente" : (STATUS_ATIVOS.indexOf(c.status) !== -1 ? "badge ativo" : "badge"));
 
-        var badgeReaberto = c.reaberto
-          ? '<span class="badge reaberto">reaberto • ciclo ' + esc(ciclo) + ' (' + totalEtapas + ' etapas)</span>'
-          : '';
+        var badgesExtras = "";
+        if (c.reaberto || ciclo > 1) {
+          badgesExtras += '<span class="badge reaberto">reaberto • ciclo ' + esc(ciclo) + '/' + MAX_CICLOS + '</span>';
+        }
+        if (bloqueiaReabertura) {
+          badgesExtras += '<span class="badge limite">sem nova reabertura (12/12)</span>';
+        }
 
         return '<article class="chamado">' +
           '<div class="top">' +
             '<span class="ticket">Ticket #' + esc(c.ticket || c.id) + '</span>' +
-            '<div class="badges">' + badgeReaberto + '<span class="' + badgeClass + '">' + esc(c.status || "aberto") + '</span></div>' +
+            '<div class="badges">' + badgesExtras + '<span class="' + badgeClass + '">' + esc(c.status || "aberto") + '</span></div>' +
           '</div>' +
           '<div class="meta">' +
             '<strong>Loja:</strong> ' + esc(c.lojaNome || "-") + ' • <strong>Base:</strong> ' + esc(c.baseNome || "-") + '<br>' +
             '<strong>Setor:</strong> ' + esc(c.setor || "-") + ' • <strong>Volante:</strong> ' + esc(nomeExibido) + (tecAtual ? ' (' + esc(presencaAtual) + ')' : '') + '<br>' +
-            '<strong>Abertura:</strong> ' + esc(c.aberturaEm || "-") + ' • <strong>Etapas:</strong> ' + totalEtapas + (c.observacoes ? '<br><strong>Obs.:</strong> ' + esc(c.observacoes) : "") +
+            '<strong>Abertura:</strong> ' + esc(c.aberturaEm || "-") + ' • <strong>Etapas:</strong> ' + Math.min(totalEtapas, MAX_ETAPAS) + '/' + MAX_ETAPAS + (c.observacoes ? '<br><strong>Obs.:</strong> ' + esc(c.observacoes) : "") +
           '</div>' +
           controles +
         '</article>';
@@ -325,7 +356,13 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
       }
 
       var statusAlvo = chamados[idx].status === "aberto" ? "despachado" : chamados[idx].status;
-      calcularCicloAoReabrir(chamados[idx], statusAlvo);
+      var checkVol = avaliarReabertura(chamados[idx], statusAlvo);
+      if (!checkVol.permitido) {
+        setMsg(checkVol.motivo, true);
+        render();
+        return;
+      }
+
       chamados[idx].volanteId = tec.id;
       chamados[idx].volanteNome = tec.nome;
       chamados[idx].contatoVolante = tec.telefone || "";
@@ -357,7 +394,14 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
           return;
         }
       }
-      calcularCicloAoReabrir(chamados[idx], novoStatus);
+
+      var checkReab = avaliarReabertura(chamados[idx], novoStatus);
+      if (!checkReab.permitido) {
+        setMsg(checkReab.motivo, true);
+        render();
+        return;
+      }
+
       chamados[idx].status = novoStatus;
       if (tecAtual) {
         chamados[idx].volanteId = tecAtual.id;
@@ -365,10 +409,10 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
       }
       gravar(CHAMADOS_KEY, chamados);
       sincronizarPresencaTecnico(tecAtual, chamados);
-      var msgCiclo = chamados[idx].reaberto && STATUS_ATIVOS.indexOf(novoStatus) !== -1
-        ? " (ciclo " + chamados[idx].cicloAtual + " liberado para mais 6 etapas)"
+      var msgExtra = checkReab.reabriuAgora
+        ? " (reabertura única ativada: etapas 7 a 12 liberadas)"
         : "";
-      setMsg("Status do ticket #" + (chamados[idx].ticket || id) + " atualizado para " + novoStatus + msgCiclo + ".");
+      setMsg("Status do ticket #" + (chamados[idx].ticket || id) + " atualizado para " + novoStatus + msgExtra + ".");
       render();
     }
   });
@@ -381,7 +425,7 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
       linhas.push([
         c.ticket||"", c.status||"", c.cicloAtual||1, c.reaberto?"sim":"nao",
         c.lojaNome||"", c.baseNome||"", c.setor||"", c.volanteNome||"",
-        Array.isArray(c.etapas)?c.etapas.length:0, c.aberturaEm||""
+        Array.isArray(c.etapas)?Math.min(c.etapas.length, MAX_ETAPAS):0, c.aberturaEm||""
       ]);
     });
     var csv = "\uFEFF" + linhas.map(function(r){
