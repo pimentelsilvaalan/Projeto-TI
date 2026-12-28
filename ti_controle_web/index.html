@@ -189,18 +189,24 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
 
   function obterListaTecnicosComFallback(){
     var tecs = ler(TEC_KEY);
-    if (Array.isArray(tecs) && tecs.length) return tecs;
+    var lista = Array.isArray(tecs) ? tecs.slice() : [];
 
     var chamados = ler(CHAMADOS_KEY);
     var mapaNomes = {};
-    var listaFallback = [];
+    lista.forEach(function(t){
+      if (t && t.id) mapaNomes["id:" + String(t.id)] = true;
+      if (t && t.nome) mapaNomes["nome:" + norm(t.nome)] = true;
+    });
+
     chamados.forEach(function(c){
       var nome = String(c.volanteNome || "").trim();
       if (!nome) return;
-      var chave = c.volanteId ? String(c.volanteId) : norm(nome);
-      if (mapaNomes[chave]) return;
-      mapaNomes[chave] = true;
-      listaFallback.push({
+      var kId = c.volanteId ? "id:" + String(c.volanteId) : "";
+      var kNome = "nome:" + norm(nome);
+      if ((kId && mapaNomes[kId]) || mapaNomes[kNome]) return;
+      if (kId) mapaNomes[kId] = true;
+      mapaNomes[kNome] = true;
+      lista.push({
         id: c.volanteId || ("fallback_" + norm(nome).replace(/[^a-z0-9]/g, "_")),
         nome: nome,
         presenca: STATUS_ATIVOS.indexOf(c.status) !== -1 ? c.status : "online",
@@ -209,33 +215,56 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
         _fallback: true
       });
     });
-    return listaFallback;
+
+    var sessao = lerSessao();
+    if (sessao && sessao.role === "volante") {
+      var nomeSessao = String(sessao.nome || sessao.usuario || "").trim();
+      if (nomeSessao && !mapaNomes["nome:" + norm(nomeSessao)]) {
+        lista.push({
+          id: "sessao_" + norm(nomeSessao).replace(/[^a-z0-9]/g, "_"),
+          nome: nomeSessao,
+          presenca: "online",
+          baseFixaId: "",
+          lojasPermitidasIds: [],
+          _fallback: true
+        });
+      }
+    }
+
+    return lista;
   }
 
-  function popularTecnicos(){
-    var tecs = obterListaTecnicosComFallback();
+  function popularTecnicos(preservarId){
     var sel = $("atalhoTecnico");
+    var anterior = preservarId !== undefined ? preservarId : sel.value;
+    var tecs = obterListaTecnicosComFallback();
     sel.innerHTML = '<option value="">Selecione um técnico cadastrado</option>' + tecs.map(function(t){
       var folga = tecnicoEstaDeFolga(t) ? " — FOLGA" : "";
       return '<option value="' + esc(t.id) + '">' + esc(t.nome + folga) + '</option>';
     }).join("");
+    if (anterior && tecs.some(function(t){ return String(t.id) === String(anterior); })) {
+      sel.value = anterior;
+    }
   }
 
   function buscarChamadoAtivo(tec, nomeDigitado){
     var chamados = ler(CHAMADOS_KEY);
     var nomeAlvo = norm((tec && tec.nome) || nomeDigitado || "");
+    if (tec && !tec._fallback && tec.id) {
+      var porId = chamados.find(function(c){
+        return STATUS_ATIVOS.indexOf(c.status) !== -1 && c.volanteId && String(c.volanteId) === String(tec.id);
+      });
+      if (porId) return porId;
+    }
     return chamados.find(function(c){
       if (STATUS_ATIVOS.indexOf(c.status) === -1) return false;
-      var porId = !!(tec && tec.id && c.volanteId && String(c.volanteId) === String(tec.id));
-      var porNome = !!(nomeAlvo && norm(c.volanteNome) === nomeAlvo);
-      return porId || porNome;
+      return !!(nomeAlvo && norm(c.volanteNome) === nomeAlvo);
     }) || null;
   }
 
   function buscarEAssumirChamadoAbertoSemVolante(tec, bases, lojas){
     if (!tec || tecnicoEstaDeFolga(tec)) return null;
     var chamados = ler(CHAMADOS_KEY);
-    var base = bases.find(function(b){ return String(b.id) === String(tec.baseFixaId); });
     var nomesPermitidos = (tec.lojasPermitidasIds || []).map(function(id){
       var lj = lojas.find(function(x){ return String(x.id) === String(id); });
       return norm(lj ? lj.nome : id);
@@ -263,7 +292,11 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
     if (!tec._fallback) {
       var tecsReais = ler(TEC_KEY);
       var tIdx = tecsReais.findIndex(function(t){ return String(t.id) === String(tec.id); });
-      if (tIdx !== -1) { tecsReais[tIdx].presenca = "despachado"; gravar(TEC_KEY, tecsReais); }
+      if (tIdx !== -1) {
+        tecsReais[tIdx].presenca = "despachado";
+        tecsReais[tIdx].chamadoAtivoId = chamados[idx].id;
+        gravar(TEC_KEY, tecsReais);
+      }
     }
     return chamados[idx];
   }
@@ -448,7 +481,7 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
       });
       $("infoCadastro").textContent =
         "Status: " + (tec.presenca || "offline") +
-        (tec._fallback ? " (recuperado dos chamados)" : "") +
+        (tec._fallback ? " (recuperado)" : "") +
         " • Base fixa: " + (base ? base.nome : "-") +
         " • Lojas permitidas: " + (nomesLojas.length ? nomesLojas.join(", ") : "Nenhuma");
       if (base) $("baseOrigem").value = base.nome;
@@ -552,7 +585,11 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
 
       if (tec && !tec._fallback) {
         var tIdx = tecsReais.findIndex(function(t){ return String(t.id) === String(tec.id); });
-        if (tIdx !== -1) { tecsReais[tIdx].presenca = "em_atendimento"; gravar(TEC_KEY, tecsReais); }
+        if (tIdx !== -1) {
+          tecsReais[tIdx].presenca = "em_atendimento";
+          tecsReais[tIdx].chamadoAtivoId = ch.id;
+          gravar(TEC_KEY, tecsReais);
+        }
       }
 
       gravar(CHAMADOS_KEY, chamados);
@@ -675,4 +712,180 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
   function limparFormularioAtendimento(){
     chamadoVinculadoId = null;
     $("numeroChamado").value = "";
-    $("baseOrigem
+    $("baseOrigem").value = "";
+    $("lojaDestino").value = "";
+    $("situacaoChamado").value = "";
+    $("responsavelAssinatura").value = "";
+    $("obsEncerramento").value = "";
+    $("msgFechamento").textContent = "";
+    var canvas = $("canvasAssinatura");
+    canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+    assinaturaTemTraco = false;
+    bloquearCamposIdentificacao(false);
+    $("alertaChamado").style.display = "none";
+    renderEtapas(null, false);
+    renderFechamento(null);
+    renderMapa(null);
+  }
+
+  function configurarAssinatura(){
+    var canvas = $("canvasAssinatura");
+    var ctx = canvas.getContext("2d");
+    var desenhando = false;
+
+    function pos(e){
+      var rect = canvas.getBoundingClientRect();
+      var src = e.touches && e.touches.length ? e.touches[0] : e;
+      return {
+        x: (src.clientX - rect.left) * (canvas.width / rect.width),
+        y: (src.clientY - rect.top) * (canvas.height / rect.height)
+      };
+    }
+
+    function iniciar(e){
+      e.preventDefault();
+      desenhando = true;
+      var p = pos(e);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+    }
+
+    function mover(e){
+      if (!desenhando) return;
+      e.preventDefault();
+      var p = pos(e);
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      assinaturaTemTraco = true;
+    }
+
+    function parar(){ desenhando = false; }
+
+    canvas.addEventListener("mousedown", iniciar);
+    canvas.addEventListener("mousemove", mover);
+    window.addEventListener("mouseup", parar);
+    canvas.addEventListener("touchstart", iniciar, { passive: false });
+    canvas.addEventListener("touchmove", mover, { passive: false });
+    window.addEventListener("touchend", parar);
+
+    $("btnLimparAssinatura").addEventListener("click", function(){
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      assinaturaTemTraco = false;
+    });
+  }
+
+  $("btnConfirmarEncerramento").addEventListener("click", function(){
+    var situacao = $("situacaoChamado").value;
+    var assinadoPor = $("responsavelAssinatura").value.trim();
+    var obs = $("obsEncerramento").value.trim();
+    var msgF = $("msgFechamento");
+
+    if (!situacao) { msgF.textContent = "Selecione se o chamado foi solucionado ou pendente."; msgF.className = "msg err"; return; }
+    if (!assinadoPor) { msgF.textContent = "Informe quem está assinando/validando."; msgF.className = "msg err"; return; }
+    if (!obs) { msgF.textContent = "Preencha a observação final."; msgF.className = "msg err"; return; }
+    if (!assinaturaTemTraco) { msgF.textContent = "Desenhe a assinatura antes de confirmar."; msgF.className = "msg err"; return; }
+
+    var chamados = ler(CHAMADOS_KEY);
+    var idx = chamados.findIndex(function(c){ return String(c.id) === String(chamadoVinculadoId); });
+    if (idx === -1) return;
+
+    chamados[idx].status = situacao === "solucionado" ? "concluido" : "pendente";
+    chamados[idx].fechamento = {
+      situacao: situacao,
+      assinadoPor: assinadoPor,
+      observacao: obs,
+      assinaturaDataUrl: $("canvasAssinatura").toDataURL("image/png"),
+      dataHora: new Date().toLocaleString("pt-BR")
+    };
+
+    var tecs = ler(TEC_KEY);
+    var tIdx = tecs.findIndex(function(t){ return String(t.id) === String(chamados[idx].volanteId) || norm(t.nome) === norm(chamados[idx].volanteNome); });
+    if (tIdx !== -1 && situacao === "solucionado") {
+      tecs[tIdx].presenca = "online";
+      tecs[tIdx].chamadoAtivoId = null;
+      gravar(TEC_KEY, tecs);
+    }
+
+    gravar(CHAMADOS_KEY, chamados);
+    ultimoChamadoEncerrado = chamados[idx];
+
+    exportarChamadoCsv(ultimoChamadoEncerrado);
+    imprimirChamadoPdf(ultimoChamadoEncerrado);
+
+    $("resumoFinal").innerHTML =
+      "<strong>Atendimento encerrado e salvo:</strong> Ticket #" + esc(ultimoChamadoEncerrado.ticket || ultimoChamadoEncerrado.id) +
+      " • <strong>Situação:</strong> " + esc(situacao.toUpperCase()) +
+      " • <strong>Assinado por:</strong> " + esc(assinadoPor) +
+      "<br>CSV gerado automaticamente. Limpe a tela para iniciar um novo atendimento ou vá para o Histórico.";
+    $("painelPosEncerramento").style.display = "block";
+
+    limparFormularioAtendimento();
+    setMsg("Encerramento concluído. Formulário limpo para o próximo atendimento.");
+  });
+
+  $("btnBaixarCsv").addEventListener("click", function(){
+    if (ultimoChamadoEncerrado) exportarChamadoCsv(ultimoChamadoEncerrado);
+  });
+  $("btnGerarPdf").addEventListener("click", function(){
+    if (ultimoChamadoEncerrado) imprimirChamadoPdf(ultimoChamadoEncerrado);
+  });
+  $("btnIrHistorico").addEventListener("click", function(){
+    window.location.href = "./historico.html";
+  });
+  $("btnNovoAtendimento").addEventListener("click", function(){
+    $("painelPosEncerramento").style.display = "none";
+    ultimoChamadoEncerrado = null;
+    limparFormularioAtendimento();
+    setMsg("");
+  });
+
+  $("atalhoTecnico").addEventListener("change", aoSelecionarTecnico);
+  $("btnEtapa").addEventListener("click", registrarProximaEtapa);
+  $("btnLimparEstado").addEventListener("click", function(){
+    $("atalhoTecnico").value = "";
+    $("nomeTecnico").value = "";
+    $("infoCadastro").textContent = "";
+    $("painelPosEncerramento").style.display = "none";
+    ultimoChamadoEncerrado = null;
+    setMsg("");
+    limparFormularioAtendimento();
+  });
+
+  window.addEventListener("storage", function(e){
+    if (!e || e.key === TEC_KEY || e.key === CHAMADOS_KEY) {
+      popularTecnicos();
+      if ($("atalhoTecnico").value) aoSelecionarTecnico();
+    }
+  });
+  window.addEventListener("pageshow", function(){
+    popularTecnicos();
+    if (mapaInstance) setTimeout(function(){ mapaInstance.invalidateSize(); }, 150);
+  });
+
+  function inicializar(){
+    configurarAssinatura();
+    popularTecnicos();
+    var sessao = lerSessao();
+    if (sessao && sessao.role === "volante" && (sessao.usuario || sessao.nome)) {
+      var tecsInit = obterListaTecnicosComFallback();
+      var match = tecsInit.find(function(t){
+        return norm(t.nome) === norm(sessao.nome) || norm(t.nome) === norm(sessao.usuario);
+      });
+      if (match) {
+        $("atalhoTecnico").value = match.id;
+        aoSelecionarTecnico();
+        return;
+      }
+    }
+    renderEtapas(null, false);
+    renderMapa(null);
+  }
+
+  inicializar();
+})();
+</script>
+</body>
+</html>
