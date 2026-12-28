@@ -26,10 +26,12 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
 .chamado{border:1px solid #e2e8f0;border-radius:10px;padding:14px;margin-top:12px;display:grid;gap:10px}
 .top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
 .ticket{font-weight:bold;color:#123b66;font-size:15px}
+.badges{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .badge{padding:3px 9px;border-radius:999px;font-size:12px;font-weight:bold;background:#e2e8f0;color:#1e293b}
 .badge.ativo{background:#fef3c7;color:#92400e}
 .badge.pendente{background:#ffedd5;color:#9a3412}
 .badge.concluido{background:#dcfce7;color:#166534}
+.badge.reaberto{background:#dbeafe;color:#1e40af}
 .meta{font-size:13px;color:#475569;line-height:1.45}
 .acoes{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .acoes select{width:auto;min-width:230px}
@@ -42,7 +44,7 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
   <header>
     <div>
       <h1>Chamados — Fila Unificada</h1>
-      <p>Acompanhamento, despacho para volantes (limite de 1 chamado ativo por técnico) e atualização de status</p>
+      <p>Acompanhamento, despacho para volantes (limite de 1 chamado ativo por técnico), reabertura em ciclos de 6 etapas e atualização de status</p>
     </div>
     <div class="nav">
       <a href="./abrir-chamado.html">Abrir chamado</a>
@@ -174,6 +176,30 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
     gravar(TEC_KEY, tecs);
   }
 
+  function calcularCicloAoReabrir(chamado, novoStatus){
+    var etapas = Array.isArray(chamado.etapas) ? chamado.etapas : [];
+    var statusAnterior = chamado.status || "aberto";
+    var cicloAtual = Number(chamado.cicloAtual || 1);
+    if (isNaN(cicloAtual) || cicloAtual < 1) cicloAtual = 1;
+
+    var estavaEncerrado = statusAnterior === "concluido" || statusAnterior === "pendente" || !!chamado.fechamento;
+    var indoParaAtivo = STATUS_ATIVOS.indexOf(novoStatus) !== -1;
+
+    if (indoParaAtivo && estavaEncerrado) {
+      var proximoCiclo = Math.max(cicloAtual + 1, Math.floor(etapas.length / 6) + 1);
+      if (etapas.length > 0 && etapas.length % 6 === 0 && proximoCiclo * 6 <= etapas.length) {
+        proximoCiclo = (etapas.length / 6) + 1;
+      }
+      chamado.cicloAtual = proximoCiclo;
+      chamado.reaberto = true;
+      chamado.reabertoEm = new Date().toLocaleString("pt-BR");
+    } else if (indoParaAtivo && etapas.length >= cicloAtual * 6) {
+      chamado.cicloAtual = Math.floor(etapas.length / 6) + 1;
+      chamado.reaberto = true;
+      chamado.reabertoEm = chamado.reabertoEm || new Date().toLocaleString("pt-BR");
+    }
+  }
+
   function render(){
     try {
       var sessao = lerSessao() || {};
@@ -200,6 +226,8 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
         var tecAtual = resolverTecnicoDoChamado(c, tecs);
         var presencaAtual = tecAtual ? obterPresencaRealTecnico(tecAtual, chamados, tecs) : "offline";
         var nomeExibido = (tecAtual && tecAtual.nome) || c.volanteNome || "Não atribuído";
+        var totalEtapas = Array.isArray(c.etapas) ? c.etapas.length : 0;
+        var ciclo = Number(c.cicloAtual || Math.max(1, Math.ceil(totalEtapas / 6)));
 
         var optionsTec = '<option value="">Sem volante atribuído</option>' + tecs.map(function(t){
           var sel = tecAtual && String(t.id) === String(tecAtual.id) ? " selected" : "";
@@ -228,15 +256,19 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
           ? "badge concluido"
           : (c.status === "pendente" ? "badge pendente" : (STATUS_ATIVOS.indexOf(c.status) !== -1 ? "badge ativo" : "badge"));
 
+        var badgeReaberto = c.reaberto
+          ? '<span class="badge reaberto">reaberto • ciclo ' + esc(ciclo) + ' (' + totalEtapas + ' etapas)</span>'
+          : '';
+
         return '<article class="chamado">' +
           '<div class="top">' +
             '<span class="ticket">Ticket #' + esc(c.ticket || c.id) + '</span>' +
-            '<span class="' + badgeClass + '">' + esc(c.status || "aberto") + '</span>' +
+            '<div class="badges">' + badgeReaberto + '<span class="' + badgeClass + '">' + esc(c.status || "aberto") + '</span></div>' +
           '</div>' +
           '<div class="meta">' +
             '<strong>Loja:</strong> ' + esc(c.lojaNome || "-") + ' • <strong>Base:</strong> ' + esc(c.baseNome || "-") + '<br>' +
             '<strong>Setor:</strong> ' + esc(c.setor || "-") + ' • <strong>Volante:</strong> ' + esc(nomeExibido) + (tecAtual ? ' (' + esc(presencaAtual) + ')' : '') + '<br>' +
-            '<strong>Abertura:</strong> ' + esc(c.aberturaEm || "-") + (c.observacoes ? '<br><strong>Obs.:</strong> ' + esc(c.observacoes) : "") +
+            '<strong>Abertura:</strong> ' + esc(c.aberturaEm || "-") + ' • <strong>Etapas:</strong> ' + totalEtapas + (c.observacoes ? '<br><strong>Obs.:</strong> ' + esc(c.observacoes) : "") +
           '</div>' +
           controles +
         '</article>';
@@ -292,10 +324,12 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
         return;
       }
 
+      var statusAlvo = chamados[idx].status === "aberto" ? "despachado" : chamados[idx].status;
+      calcularCicloAoReabrir(chamados[idx], statusAlvo);
       chamados[idx].volanteId = tec.id;
       chamados[idx].volanteNome = tec.nome;
       chamados[idx].contatoVolante = tec.telefone || "";
-      if (chamados[idx].status === "aberto") chamados[idx].status = "despachado";
+      chamados[idx].status = statusAlvo;
       gravar(CHAMADOS_KEY, chamados);
       sincronizarPresencaTecnico(tecAnterior, chamados);
       sincronizarPresencaTecnico(tec, chamados);
@@ -323,6 +357,7 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
           return;
         }
       }
+      calcularCicloAoReabrir(chamados[idx], novoStatus);
       chamados[idx].status = novoStatus;
       if (tecAtual) {
         chamados[idx].volanteId = tecAtual.id;
@@ -330,17 +365,24 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
       }
       gravar(CHAMADOS_KEY, chamados);
       sincronizarPresencaTecnico(tecAtual, chamados);
-      setMsg("Status do ticket #" + (chamados[idx].ticket || id) + " atualizado para " + novoStatus + ".");
+      var msgCiclo = chamados[idx].reaberto && STATUS_ATIVOS.indexOf(novoStatus) !== -1
+        ? " (ciclo " + chamados[idx].cicloAtual + " liberado para mais 6 etapas)"
+        : "";
+      setMsg("Status do ticket #" + (chamados[idx].ticket || id) + " atualizado para " + novoStatus + msgCiclo + ".");
       render();
     }
   });
 
   $("btnExportarCsv").addEventListener("click", function(){
     var chamados = ler(CHAMADOS_KEY);
-    var linhas = [["ticket","status","loja","base","setor","volante","abertura"]];
+    var linhas = [["ticket","status","ciclo","reaberto","loja","base","setor","volante","etapas","abertura"]];
     chamados.forEach(function(c){
       if (!c) return;
-      linhas.push([c.ticket||"",c.status||"",c.lojaNome||"",c.baseNome||"",c.setor||"",c.volanteNome||"",c.aberturaEm||""]);
+      linhas.push([
+        c.ticket||"", c.status||"", c.cicloAtual||1, c.reaberto?"sim":"nao",
+        c.lojaNome||"", c.baseNome||"", c.setor||"", c.volanteNome||"",
+        Array.isArray(c.etapas)?c.etapas.length:0, c.aberturaEm||""
+      ]);
     });
     var csv = "\uFEFF" + linhas.map(function(r){
       return r.map(function(v){ return '"' + String(v).replace(/"/g,'""') + '"'; }).join(";");
