@@ -11,9 +11,9 @@
 *{box-sizing:border-box}
 body{margin:0;padding:16px;font-family:Arial,sans-serif;background:#f1f4f8;color:#202b38}
 .wrap{max-width:1040px;margin:0 auto}
-header{background:#123b66;color:#fff;padding:18px 22px;border-radius:12px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header{background:#123b66;color:#fff;padding:18px 22px;border-radius:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
 header h1{margin:0;font-size:21px}
-header p{margin:4px 0 0;font-size:13px;opacity:.9}
+header p{margin:4px 0 0;font-size:13px;opacity:.9;max-width:620px}
 .nav{display:flex;gap:8px;flex-wrap:wrap}
 .nav a{color:#123b66;background:#fff;text-decoration:none;padding:9px 13px;border-radius:8px;font-weight:bold;font-size:13px}
 .card{background:#fff;border-radius:12px;padding:18px;box-shadow:0 2px 10px rgba(0,0,0,.06);margin-top:14px}
@@ -87,10 +87,23 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
   var STATUS_BLOQUEIO_TECNICO = ["folga", "ferias", "afastado", "inativo", "indisponivel"];
 
   function $(id){ return document.getElementById(id); }
-  function ler(k){ try { return JSON.parse(localStorage.getItem(k) || "[]"); } catch(e){ return []; } }
+  function ler(k){
+    try {
+      var raw = JSON.parse(localStorage.getItem(k) || "[]");
+      return Array.isArray(raw) ? raw : [];
+    } catch(e){
+      return [];
+    }
+  }
   function gravar(k, v){ localStorage.setItem(k, JSON.stringify(v)); }
-  function lerSessao(){ try { return JSON.parse(sessionStorage.getItem(SESSAO_KEY) || "null"); } catch(e){ return null; } }
-  function esc(s){ return String(s || "").replace(/[&<>"']/g, function(m){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]; }); }
+  function lerSessao(){
+    try { return JSON.parse(sessionStorage.getItem(SESSAO_KEY) || "null"); } catch(e){ return null; }
+  }
+  function esc(s){
+    return String(s || "").replace(/[&<>"']/g, function(m){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m];
+    });
+  }
   function norm(s){ return String(s || "").trim().toLowerCase(); }
 
   function setMsg(txt, isErr){
@@ -133,6 +146,7 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
     if (!tec) return null;
     var listaTec = tecs || ler(TEC_KEY);
     return chamados.find(function(c){
+      if (!c) return false;
       if (ignorarChamadoId && String(c.id) === String(ignorarChamadoId)) return false;
       if (STATUS_ATIVOS.indexOf(c.status) === -1) return false;
       return mesmoTecnico(c, tec, listaTec);
@@ -161,71 +175,75 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
   }
 
   function render(){
-    var sessao = lerSessao() || {};
-    var efetivo = (sessao.role === "desenvolvimento" && sessao.viewAs && sessao.viewAs !== "full") ? sessao.viewAs : sessao.role;
-    var podeDespachar = efetivo === "tecnico" || efetivo === "administrativo" || efetivo === "desenvolvimento";
-    var statusFiltro = $("filtroStatus").value;
-    var busca = norm($("filtroBusca").value);
-    var chamados = ler(CHAMADOS_KEY);
-    var tecs = ler(TEC_KEY);
+    try {
+      var sessao = lerSessao() || {};
+      var efetivo = (sessao.role === "desenvolvimento" && sessao.viewAs && sessao.viewAs !== "full") ? sessao.viewAs : sessao.role;
+      var podeDespachar = efetivo === "tecnico" || efetivo === "administrativo" || efetivo === "desenvolvimento" || !efetivo;
+      var statusFiltro = $("filtroStatus").value;
+      var busca = norm($("filtroBusca").value);
+      var chamados = ler(CHAMADOS_KEY).filter(function(c){ return c && typeof c === "object"; });
+      var tecs = ler(TEC_KEY).filter(function(t){ return t && typeof t === "object"; });
 
-    var filtrados = chamados.filter(function(c){
-      if (statusFiltro && c.status !== statusFiltro) return false;
-      if (!busca) return true;
-      var texto = [c.ticket, c.lojaNome, c.baseNome, c.volanteNome, c.setor, c.observacoes].join(" ").toLowerCase();
-      return texto.indexOf(busca) !== -1;
-    });
+      var filtrados = chamados.filter(function(c){
+        if (statusFiltro && c.status !== statusFiltro) return false;
+        if (!busca) return true;
+        var texto = [c.ticket, c.lojaNome, c.baseNome, c.volanteNome, c.setor, c.observacoes].join(" ").toLowerCase();
+        return texto.indexOf(busca) !== -1;
+      });
 
-    if (!filtrados.length) {
-      $("listaChamados").innerHTML = "<p style='margin-top:12px;color:#64748b'>Nenhum chamado encontrado.</p>";
-      return;
-    }
+      if (!filtrados.length) {
+        $("listaChamados").innerHTML = "<p style='margin-top:12px;color:#64748b'>Nenhum chamado encontrado.</p>";
+        return;
+      }
 
-    $("listaChamados").innerHTML = filtrados.map(function(c){
-      var tecAtual = resolverTecnicoDoChamado(c, tecs);
-      var presencaAtual = tecAtual ? obterPresencaRealTecnico(tecAtual, chamados, tecs) : "offline";
-      var nomeExibido = (tecAtual && tecAtual.nome) || c.volanteNome || "Não atribuído";
+      $("listaChamados").innerHTML = filtrados.map(function(c){
+        var tecAtual = resolverTecnicoDoChamado(c, tecs);
+        var presencaAtual = tecAtual ? obterPresencaRealTecnico(tecAtual, chamados, tecs) : "offline";
+        var nomeExibido = (tecAtual && tecAtual.nome) || c.volanteNome || "Não atribuído";
 
-      var optionsTec = '<option value="">Sem volante atribuído</option>' + tecs.map(function(t){
-        var sel = tecAtual && String(t.id) === String(tecAtual.id) ? " selected" : "";
-        var emFolga = tecnicoEstaDeFolga(t);
-        var ocupado = buscarChamadoAtivoDoTecnico(t, c.id, chamados, tecs);
-        var presReal = obterPresencaRealTecnico(t, chamados, tecs);
-        var sufixo = emFolga
-          ? " [FOLGA - BLOQUEADO]"
-          : (ocupado ? " [OCUPADO: #" + (ocupado.ticket || ocupado.id) + "]" : "");
-        var disabled = (emFolga || ocupado) && !sel ? " disabled" : "";
-        return '<option value="' + esc(t.id) + '"' + sel + disabled + '>' + esc(t.nome + " (" + presReal + ")" + sufixo) + '</option>';
+        var optionsTec = '<option value="">Sem volante atribuído</option>' + tecs.map(function(t){
+          var sel = tecAtual && String(t.id) === String(tecAtual.id) ? " selected" : "";
+          var emFolga = tecnicoEstaDeFolga(t);
+          var ocupado = buscarChamadoAtivoDoTecnico(t, c.id, chamados, tecs);
+          var presReal = obterPresencaRealTecnico(t, chamados, tecs);
+          var sufixo = emFolga
+            ? " [FOLGA - BLOQUEADO]"
+            : (ocupado ? " [OCUPADO: #" + (ocupado.ticket || ocupado.id) + "]" : "");
+          var disabled = (emFolga || ocupado) && !sel ? " disabled" : "";
+          return '<option value="' + esc(t.id) + '"' + sel + disabled + '>' + esc(t.nome + " (" + presReal + ")" + sufixo) + '</option>';
+        }).join("");
+
+        var controles = podeDespachar
+          ? '<div class="acoes">' +
+              '<select data-acao="volante" data-id="' + esc(c.id) + '">' + optionsTec + '</select>' +
+              '<select data-acao="status" data-id="' + esc(c.id) + '">' +
+                ["aberto","despachado","em_atendimento","pendente","concluido"].map(function(st){
+                  return '<option value="' + st + '"' + (c.status === st ? " selected" : "") + '>' + st + '</option>';
+                }).join("") +
+              '</select>' +
+            '</div>'
+          : "";
+
+        var badgeClass = c.status === "concluido"
+          ? "badge concluido"
+          : (c.status === "pendente" ? "badge pendente" : (STATUS_ATIVOS.indexOf(c.status) !== -1 ? "badge ativo" : "badge"));
+
+        return '<article class="chamado">' +
+          '<div class="top">' +
+            '<span class="ticket">Ticket #' + esc(c.ticket || c.id) + '</span>' +
+            '<span class="' + badgeClass + '">' + esc(c.status || "aberto") + '</span>' +
+          '</div>' +
+          '<div class="meta">' +
+            '<strong>Loja:</strong> ' + esc(c.lojaNome || "-") + ' • <strong>Base:</strong> ' + esc(c.baseNome || "-") + '<br>' +
+            '<strong>Setor:</strong> ' + esc(c.setor || "-") + ' • <strong>Volante:</strong> ' + esc(nomeExibido) + (tecAtual ? ' (' + esc(presencaAtual) + ')' : '') + '<br>' +
+            '<strong>Abertura:</strong> ' + esc(c.aberturaEm || "-") + (c.observacoes ? '<br><strong>Obs.:</strong> ' + esc(c.observacoes) : "") +
+          '</div>' +
+          controles +
+        '</article>';
       }).join("");
-
-      var controles = podeDespachar
-        ? '<div class="acoes">' +
-            '<select data-acao="volante" data-id="' + esc(c.id) + '">' + optionsTec + '</select>' +
-            '<select data-acao="status" data-id="' + esc(c.id) + '">' +
-              ["aberto","despachado","em_atendimento","pendente","concluido"].map(function(st){
-                return '<option value="' + st + '"' + (c.status === st ? " selected" : "") + '>' + st + '</option>';
-              }).join("") +
-            '</select>' +
-          '</div>'
-        : "";
-
-      var badgeClass = c.status === "concluido"
-        ? "badge concluido"
-        : (c.status === "pendente" ? "badge pendente" : (STATUS_ATIVOS.indexOf(c.status) !== -1 ? "badge ativo" : "badge"));
-
-      return '<article class="chamado">' +
-        '<div class="top">' +
-          '<span class="ticket">Ticket #' + esc(c.ticket || c.id) + '</span>' +
-          '<span class="' + badgeClass + '">' + esc(c.status || "aberto") + '</span>' +
-        '</div>' +
-        '<div class="meta">' +
-          '<strong>Loja:</strong> ' + esc(c.lojaNome || "-") + ' • <strong>Base:</strong> ' + esc(c.baseNome || "-") + '<br>' +
-          '<strong>Setor:</strong> ' + esc(c.setor || "-") + ' • <strong>Volante:</strong> ' + esc(nomeExibido) + (tecAtual ? ' (' + esc(presencaAtual) + ')' : '') + '<br>' +
-          '<strong>Abertura:</strong> ' + esc(c.aberturaEm || "-") + (c.observacoes ? '<br><strong>Obs.:</strong> ' + esc(c.observacoes) : "") +
-        '</div>' +
-        controles +
-      '</article>';
-    }).join("");
+    } catch(err) {
+      $("listaChamados").innerHTML = "<p style='margin-top:12px;color:#b91c1c'>Erro ao renderizar chamados: " + esc(err && err.message ? err.message : err) + "</p>";
+    }
   }
 
   $("listaChamados").addEventListener("change", function(e){
@@ -236,7 +254,7 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
 
     var chamados = ler(CHAMADOS_KEY);
     var tecs = ler(TEC_KEY);
-    var idx = chamados.findIndex(function(c){ return String(c.id) === String(id); });
+    var idx = chamados.findIndex(function(c){ return c && String(c.id) === String(id); });
     if (idx === -1) return;
 
     var tecAnterior = resolverTecnicoDoChamado(chamados[idx], tecs);
@@ -303,3 +321,46 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
           );
           render();
           return;
+        }
+      }
+      chamados[idx].status = novoStatus;
+      if (tecAtual) {
+        chamados[idx].volanteId = tecAtual.id;
+        chamados[idx].volanteNome = tecAtual.nome;
+      }
+      gravar(CHAMADOS_KEY, chamados);
+      sincronizarPresencaTecnico(tecAtual, chamados);
+      setMsg("Status do ticket #" + (chamados[idx].ticket || id) + " atualizado para " + novoStatus + ".");
+      render();
+    }
+  });
+
+  $("btnExportarCsv").addEventListener("click", function(){
+    var chamados = ler(CHAMADOS_KEY);
+    var linhas = [["ticket","status","loja","base","setor","volante","abertura"]];
+    chamados.forEach(function(c){
+      if (!c) return;
+      linhas.push([c.ticket||"",c.status||"",c.lojaNome||"",c.baseNome||"",c.setor||"",c.volanteNome||"",c.aberturaEm||""]);
+    });
+    var csv = "\uFEFF" + linhas.map(function(r){
+      return r.map(function(v){ return '"' + String(v).replace(/"/g,'""') + '"'; }).join(";");
+    }).join("\n");
+    var blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "chamados_ti_controle.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  $("filtroStatus").addEventListener("change", render);
+  $("filtroBusca").addEventListener("input", render);
+  window.addEventListener("storage", function(e){
+    if (!e || e.key === CHAMADOS_KEY || e.key === TEC_KEY) render();
+  });
+  render();
+})();
+</script>
+</body>
+</html>
