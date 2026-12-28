@@ -28,10 +28,11 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
 .ticket{font-weight:bold;color:#123b66;font-size:15px}
 .badge{padding:3px 9px;border-radius:999px;font-size:12px;font-weight:bold;background:#e2e8f0;color:#1e293b}
 .badge.ativo{background:#fef3c7;color:#92400e}
+.badge.pendente{background:#ffedd5;color:#9a3412}
 .badge.concluido{background:#dcfce7;color:#166534}
 .meta{font-size:13px;color:#475569;line-height:1.45}
 .acoes{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.acoes select{width:auto;min-width:210px}
+.acoes select{width:auto;min-width:230px}
 .msg{margin-top:10px;font-size:13px;color:#0f766e;font-weight:bold;min-height:18px}
 .msg.err{color:#b91c1c}
 </style>
@@ -60,6 +61,7 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
           <option value="aberto">aberto</option>
           <option value="despachado">despachado</option>
           <option value="em_atendimento">em_atendimento</option>
+          <option value="pendente">pendente</option>
           <option value="concluido">concluido</option>
         </select>
       </div>
@@ -82,6 +84,7 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
   var TEC_KEY = "ti_controle_tecnicos_v4";
   var SESSAO_KEY = "ti_sessao_v4";
   var STATUS_ATIVOS = ["aberto", "despachado", "em_atendimento"];
+  var STATUS_BLOQUEIO_TECNICO = ["folga", "ferias", "afastado", "inativo", "indisponivel"];
 
   function $(id){ return document.getElementById(id); }
   function ler(k){ try { return JSON.parse(localStorage.getItem(k) || "[]"); } catch(e){ return []; } }
@@ -96,8 +99,16 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
     el.className = "msg" + (isErr ? " err" : "");
   }
 
-  function mesmoTecnico(chamado, tec){
+  function tecnicoEstaDeFolga(tec){
     if (!tec) return false;
+    var pres = norm(tec.presenca);
+    var nome = norm(tec.nome);
+    if (STATUS_BLOQUEIO_TECNICO.indexOf(pres) !== -1) return true;
+    return nome.indexOf("(folga)") !== -1 || nome.indexOf("folga") !== -1;
+  }
+
+  function mesmoTecnico(chamado, tec){
+    if (!tec || !chamado) return false;
     if (chamado.volanteId && tec.id && String(chamado.volanteId) === String(tec.id)) return true;
     var nomeTec = norm(tec.nome);
     var nomeChamado = norm(chamado.volanteNome);
@@ -113,17 +124,30 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
     }) || null;
   }
 
+  function resolverTecnicoDoChamado(chamado, tecs){
+    if (!chamado) return null;
+    return tecs.find(function(t){
+      if (chamado.volanteId && String(t.id) === String(chamado.volanteId)) return true;
+      return !!(chamado.volanteNome && norm(t.nome) === norm(chamado.volanteNome));
+    }) || null;
+  }
+
+  function obterPresencaRealTecnico(tec, chamados){
+    if (!tec) return "offline";
+    if (tecnicoEstaDeFolga(tec)) return "folga";
+    var ativo = buscarChamadoAtivoDoTecnico(tec, null, chamados);
+    if (ativo) {
+      return ativo.status === "em_atendimento" ? "em_atendimento" : "despachado";
+    }
+    return "online";
+  }
+
   function sincronizarPresencaTecnico(tec, chamados){
     if (!tec) return;
     var tecs = ler(TEC_KEY);
     var idx = tecs.findIndex(function(t){ return String(t.id) === String(tec.id) || norm(t.nome) === norm(tec.nome); });
     if (idx === -1) return;
-    var ativo = buscarChamadoAtivoDoTecnico(tecs[idx], null, chamados);
-    if (ativo) {
-      tecs[idx].presenca = ativo.status === "em_atendimento" ? "em_atendimento" : "despachado";
-    } else {
-      tecs[idx].presenca = "online";
-    }
+    tecs[idx].presenca = obterPresencaRealTecnico(tecs[idx], chamados);
     gravar(TEC_KEY, tecs);
   }
 
@@ -149,25 +173,36 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
     }
 
     $("listaChamados").innerHTML = filtrados.map(function(c){
+      var tecAtual = resolverTecnicoDoChamado(c, tecs);
+      var presencaAtual = tecAtual ? obterPresencaRealTecnico(tecAtual, chamados) : "offline";
+      var nomeExibido = (tecAtual && tecAtual.nome) || c.volanteNome || "Não atribuído";
+
       var optionsTec = '<option value="">Sem volante atribuído</option>' + tecs.map(function(t){
-        var sel = (c.volanteId && String(t.id) === String(c.volanteId)) || (!c.volanteId && norm(t.nome) === norm(c.volanteNome)) ? " selected" : "";
+        var sel = tecAtual && String(t.id) === String(tecAtual.id) ? " selected" : "";
+        var emFolga = tecnicoEstaDeFolga(t);
         var ocupado = buscarChamadoAtivoDoTecnico(t, c.id, chamados);
-        var sufixoOcupado = ocupado ? " [OCUPADO: #" + (ocupado.ticket || ocupado.id) + "]" : "";
-        return '<option value="' + esc(t.id) + '"' + sel + '>' + esc(t.nome) + ' (' + esc(t.presenca || "offline") + ')' + esc(sufixoOcupado) + '</option>';
+        var presReal = obterPresencaRealTecnico(t, chamados);
+        var sufixo = emFolga
+          ? " [FOLGA - BLOQUEADO]"
+          : (ocupado ? " [OCUPADO: #" + (ocupado.ticket || ocupado.id) + "]" : "");
+        var disabled = (emFolga || ocupado) && !sel ? " disabled" : "";
+        return '<option value="' + esc(t.id) + '"' + sel + disabled + '>' + esc(t.nome + " (" + presReal + ")" + sufixo) + '</option>';
       }).join("");
 
       var controles = podeDespachar
         ? '<div class="acoes">' +
             '<select data-acao="volante" data-id="' + esc(c.id) + '">' + optionsTec + '</select>' +
             '<select data-acao="status" data-id="' + esc(c.id) + '">' +
-              ["aberto","despachado","em_atendimento","concluido"].map(function(st){
+              ["aberto","despachado","em_atendimento","pendente","concluido"].map(function(st){
                 return '<option value="' + st + '"' + (c.status === st ? " selected" : "") + '>' + st + '</option>';
               }).join("") +
             '</select>' +
           '</div>'
         : "";
 
-      var badgeClass = c.status === "concluido" ? "badge concluido" : (STATUS_ATIVOS.indexOf(c.status) !== -1 ? "badge ativo" : "badge");
+      var badgeClass = c.status === "concluido"
+        ? "badge concluido"
+        : (c.status === "pendente" ? "badge pendente" : (STATUS_ATIVOS.indexOf(c.status) !== -1 ? "badge ativo" : "badge"));
 
       return '<article class="chamado">' +
         '<div class="top">' +
@@ -176,7 +211,7 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
         '</div>' +
         '<div class="meta">' +
           '<strong>Loja:</strong> ' + esc(c.lojaNome || "-") + ' • <strong>Base:</strong> ' + esc(c.baseNome || "-") + '<br>' +
-          '<strong>Setor:</strong> ' + esc(c.setor || "-") + ' • <strong>Volante:</strong> ' + esc(c.volanteNome || "Não atribuído") + '<br>' +
+          '<strong>Setor:</strong> ' + esc(c.setor || "-") + ' • <strong>Volante:</strong> ' + esc(nomeExibido) + (tecAtual ? ' (' + esc(presencaAtual) + ')' : '') + '<br>' +
           '<strong>Abertura:</strong> ' + esc(c.aberturaEm || "-") + (c.observacoes ? '<br><strong>Obs.:</strong> ' + esc(c.observacoes) : "") +
         '</div>' +
         controles +
@@ -195,10 +230,9 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
     var idx = chamados.findIndex(function(c){ return String(c.id) === String(id); });
     if (idx === -1) return;
 
-    var chamadoAnterior = chamados[idx];
+    var tecAnterior = resolverTecnicoDoChamado(chamados[idx], tecs);
 
     if (acao === "volante") {
-      var tecAnterior = tecs.find(function(t){ return String(t.id) === String(chamadoAnterior.volanteId) || norm(t.nome) === norm(chamadoAnterior.volanteNome); });
       if (!el.value) {
         chamados[idx].volanteId = "";
         chamados[idx].volanteNome = "";
@@ -213,6 +247,12 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
 
       var tec = tecs.find(function(t){ return String(t.id) === String(el.value); });
       if (!tec) return;
+
+      if (tecnicoEstaDeFolga(tec)) {
+        setMsg("Bloqueado: " + tec.nome + " está em folga/indisponível e não pode receber chamados.", true);
+        render();
+        return;
+      }
 
       var conflito = buscarChamadoAtivoDoTecnico(tec, id, chamados);
       if (conflito) {
@@ -239,8 +279,13 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
 
     if (acao === "status") {
       var novoStatus = el.value;
-      var tecAtual = tecs.find(function(t){ return String(t.id) === String(chamados[idx].volanteId) || norm(t.nome) === norm(chamados[idx].volanteNome); });
+      var tecAtual = resolverTecnicoDoChamado(chamados[idx], tecs);
       if (tecAtual && STATUS_ATIVOS.indexOf(novoStatus) !== -1) {
+        if (tecnicoEstaDeFolga(tecAtual)) {
+          setMsg("Bloqueado: " + tecAtual.nome + " está em folga/indisponível.", true);
+          render();
+          return;
+        }
         var conflitoStatus = buscarChamadoAtivoDoTecnico(tecAtual, id, chamados);
         if (conflitoStatus) {
           setMsg(
@@ -265,7 +310,7 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
     chamados.forEach(function(c){
       linhas.push([c.ticket||"",c.status||"",c.lojaNome||"",c.baseNome||"",c.setor||"",c.volanteNome||"",c.aberturaEm||""]);
     });
-    var csv = linhas.map(function(r){
+    var csv = "\uFEFF" + linhas.map(function(r){
       return r.map(function(v){ return '"' + String(v).replace(/"/g,'""') + '"'; }).join(";");
     }).join("\n");
     var blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
