@@ -5,10 +5,17 @@
   var ATIVOS = ["aberto", "despachado", "em_atendimento", "aceito", "reaberto"];
 
   function lerJSON(storage, chave, fallback) {
-    try { return JSON.parse(storage.getItem(chave) || JSON.stringify(fallback)); }
-    catch (e) { return fallback; }
+    try {
+      var raw = JSON.parse(storage.getItem(chave) || JSON.stringify(fallback));
+      return raw === null || raw === undefined ? fallback : raw;
+    } catch (e) {
+      return fallback;
+    }
   }
-  function norm(v) { return String(v || "").trim().toLowerCase(); }
+
+  function norm(v) {
+    return String(v || "").trim().toLowerCase();
+  }
 
   function hidratarVolante() {
     var sel = document.getElementById("atalhoTecnico");
@@ -21,23 +28,38 @@
     if (!Array.isArray(chamados)) chamados = [];
 
     var mapa = {};
-    var lista = tecs.filter(function (t) {
-      if (!t || !t.nome) return false;
-      mapa[norm(t.nome)] = true;
-      return true;
+    var lista = [];
+
+    tecs.forEach(function (t) {
+      if (!t || !t.nome) return;
+      var k = norm(t.nome);
+      if (mapa[k]) return;
+      mapa[k] = true;
+      lista.push({ id: t.id || ("tec_" + k), nome: t.nome, presenca: t.presenca || "online" });
     });
 
     chamados.forEach(function (c) {
-      if (c && c.volanteNome && !mapa[norm(c.volanteNome)]) {
-        mapa[norm(c.volanteNome)] = true;
-        lista.push({ id: c.volanteId || ("ch_" + c.volanteNome), nome: c.volanteNome, presenca: c.status || "online" });
-      }
+      if (!c || !c.volanteNome) return;
+      var k = norm(c.volanteNome);
+      if (mapa[k]) return;
+      mapa[k] = true;
+      lista.push({
+        id: c.volanteId || ("ch_" + k.replace(/[^a-z0-9]/g, "_")),
+        nome: c.volanteNome,
+        presenca: c.status || "online"
+      });
     });
 
     if (sessao && sessao.role === "volante") {
-      var nomeSessao = sessao.nome || sessao.usuario;
-      if (nomeSessao && !mapa[norm(nomeSessao)]) {
-        lista.unshift({ id: sessao.id || "sessao_vol", nome: nomeSessao, presenca: "online" });
+      var nomeSessao = String(sessao.nome || sessao.usuario || "").trim();
+      var ks = norm(nomeSessao);
+      if (nomeSessao && !mapa[ks]) {
+        mapa[ks] = true;
+        lista.unshift({
+          id: sessao.tecnicoId || sessao.id || ("sessao_" + ks.replace(/[^a-z0-9]/g, "_")),
+          nome: nomeSessao,
+          presenca: "online"
+        });
       }
     }
 
@@ -71,21 +93,31 @@
     }
 
     var chAtivo = chamados.find(function (c) {
-      return c && ATIVOS.indexOf(c.status) !== -1 &&
-        sessao && norm(c.volanteNome) === norm(sessao.nome || sessao.usuario);
+      if (!c || ATIVOS.indexOf(c.status) === -1) return false;
+      if (!sessao || sessao.role !== "volante") return false;
+      return norm(c.volanteNome) === norm(sessao.nome) || norm(c.volanteNome) === norm(sessao.usuario);
     });
+
     if (chAtivo) {
       var num = document.getElementById("numeroChamado");
+      var base = document.getElementById("baseOrigem");
       var loja = document.getElementById("lojaDestino");
       if (num && !num.value && chAtivo.ticket) num.value = chAtivo.ticket;
+      if (base && !base.value && chAtivo.baseNome) base.value = chAtivo.baseNome;
       if (loja && !loja.value && chAtivo.lojaNome) loja.value = chAtivo.lojaNome;
     }
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", function () { setTimeout(hidratarVolante, 60); });
-  } else {
-    setTimeout(hidratarVolante, 60);
+  function agendar() {
+    setTimeout(hidratarVolante, 40);
+    setTimeout(hidratarVolante, 250);
   }
-  window.addEventListener("pageshow", function () { setTimeout(hidratarVolante, 60); });
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", agendar);
+  } else {
+    agendar();
+  }
+  window.addEventListener("load", agendar);
+  window.addEventListener("pageshow", agendar);
 })();
