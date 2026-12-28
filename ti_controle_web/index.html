@@ -36,6 +36,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .outline{background:#fff;color:#123b66;border:1px solid #123b66}
 .etapas{margin-top:14px;display:grid;gap:8px}
 .etapa{border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13.5px}
+.etapa.concluida{background:#f8fafc}
 .msg{margin-top:10px;font-size:13px;font-weight:bold;color:#0f766e;min-height:18px}
 .msg.err{color:#b91c1c}
 #mapa{width:100%;height:340px;border-radius:10px;border:1px solid #cbd5e1;margin-top:12px;background:#e2e8f0;overflow:hidden;position:relative}
@@ -151,13 +152,13 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
   var STATUS_ATIVOS = ["aberto", "despachado", "em_atendimento"];
   var STATUS_BLOQUEIO_TECNICO = ["folga", "ferias", "afastado", "inativo", "indisponivel"];
 
-  var ETAPAS = [
-    "1. Saída da Base",
-    "2. Chegada na Loja",
-    "3. Início do Atendimento",
-    "4. Final do Atendimento",
-    "5. Saída da Loja",
-    "6. Chegada à Base"
+  var NOMES_BASE_ETAPA = [
+    "Saída da Base",
+    "Chegada na Loja",
+    "Início do Atendimento",
+    "Final do Atendimento",
+    "Saída da Loja",
+    "Chegada à Base"
   ];
 
   var chamadoVinculadoId = null;
@@ -177,6 +178,35 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
     var el = $("msgGps");
     el.textContent = txt || "";
     el.className = "msg" + (isErr ? " err" : "");
+  }
+
+  function tituloEtapaPorIndice(indiceZeroBased){
+    var numero = indiceZeroBased + 1;
+    var nomeBase = NOMES_BASE_ETAPA[indiceZeroBased % 6] || "Etapa";
+    return numero + ". " + nomeBase;
+  }
+
+  function obterCicloMeta(chamado){
+    var etapas = (chamado && Array.isArray(chamado.etapas)) ? chamado.etapas : [];
+    var total = etapas.length;
+    var cicloSalvo = Number((chamado && chamado.cicloAtual) || 1);
+    if (isNaN(cicloSalvo) || cicloSalvo < 1) cicloSalvo = 1;
+
+    var cicloEfetivo = cicloSalvo;
+    if (chamado && STATUS_ATIVOS.indexOf(chamado.status) !== -1 && total >= cicloSalvo * 6) {
+      cicloEfetivo = Math.floor(total / 6) + 1;
+    } else if (total > cicloSalvo * 6) {
+      cicloEfetivo = Math.ceil(total / 6);
+    }
+
+    var inicioCiclo = (cicloEfetivo - 1) * 6;
+    var metaEtapas = cicloEfetivo * 6;
+    return {
+      ciclo: cicloEfetivo,
+      inicio: inicioCiclo,
+      meta: metaEtapas,
+      reaberto: !!(chamado && (chamado.reaberto || cicloEfetivo > 1))
+    };
   }
 
   function tecnicoEstaDeFolga(tec){
@@ -262,7 +292,7 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
     }) || null;
   }
 
-  function buscarEAssumirChamadoAbertoSemVolante(tec, bases, lojas){
+  function buscarEAssumirChamadoAbertoSemVolante(tec, lojas){
     if (!tec || tecnicoEstaDeFolga(tec)) return null;
     var chamados = ler(CHAMADOS_KEY);
     var nomesPermitidos = (tec.lojasPermitidasIds || []).map(function(id){
@@ -283,6 +313,8 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
     }
     if (idx === -1) return null;
 
+    var meta = obterCicloMeta(chamados[idx]);
+    chamados[idx].cicloAtual = meta.ciclo;
     chamados[idx].volanteId = tec._fallback ? "" : tec.id;
     chamados[idx].volanteNome = tec.nome;
     chamados[idx].contatoVolante = tec.telefone || "";
@@ -309,9 +341,10 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
   }
 
   function criarIconeEtapa(numero){
+    var cor = numero > 6 ? "#0f766e" : "#123b66";
     return L.divIcon({
       className: "pino-etapa",
-      html: '<div style="background:#123b66;color:#fff;border:2px solid #fff;border-radius:999px;width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:12.5px;box-shadow:0 2px 6px rgba(0,0,0,.35)">' + numero + '</div>',
+      html: '<div style="background:' + cor + ';color:#fff;border:2px solid #fff;border-radius:999px;width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:12px;box-shadow:0 2px 6px rgba(0,0,0,.35)">' + numero + '</div>',
       iconSize: [28, 28],
       iconAnchor: [14, 14]
     });
@@ -354,7 +387,7 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
         L.marker(ll, { icon: criarIconeEtapa(num) })
           .addTo(camadaMapa)
           .bindTooltip(String(num), { permanent: true, direction: "top", offset: [0, -14] })
-          .bindPopup("<strong>Etapa " + num + ":</strong> " + esc(e.etapa) + "<br>" + esc(e.dataHora || ""));
+          .bindPopup("<strong>Etapa " + num + ":</strong> " + esc(e.etapa || tituloEtapaPorIndice(i)) + "<br>" + esc(e.dataHora || ""));
       }
     });
 
@@ -380,17 +413,25 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
       return;
     }
     var etapas = Array.isArray(chamado.etapas) ? chamado.etapas : [];
-    var aguardandoFechamento = etapas.length >= ETAPAS.length && STATUS_ATIVOS.indexOf(chamado.status) !== -1;
+    var meta = obterCicloMeta(chamado);
+    var aguardandoFechamento = etapas.length >= meta.meta && STATUS_ATIVOS.indexOf(chamado.status) !== -1;
     painel.style.display = aguardandoFechamento ? "block" : "none";
   }
 
   function renderEtapas(chamado, emFolga){
     var registros = (chamado && Array.isArray(chamado.etapas)) ? chamado.etapas : [];
-    $("listaEtapas").innerHTML = ETAPAS.map(function(titulo, i){
+    var meta = obterCicloMeta(chamado);
+    var inicio = chamado ? meta.inicio : 0;
+    var fim = chamado ? meta.meta : 6;
+
+    var html = [];
+    for (var i = inicio; i < fim; i++) {
+      var titulo = tituloEtapaPorIndice(i);
       var reg = registros[i];
       var statusTxt = reg ? (reg.dataHora || "Registrado") : "Pendente";
-      return '<div class="etapa"><strong>' + esc(titulo) + '</strong><span>' + esc(statusTxt) + '</span></div>';
-    }).join("");
+      html.push('<div class="etapa' + (reg ? " concluida" : "") + '"><strong>' + esc(titulo) + '</strong><span>' + esc(statusTxt) + '</span></div>');
+    }
+    $("listaEtapas").innerHTML = html.join("");
 
     var btn = $("btnEtapa");
     if (emFolga) {
@@ -406,11 +447,11 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
     if (chamado.status === "concluido" || chamado.status === "pendente") {
       btn.textContent = "Atendimento encerrado";
       btn.disabled = true;
-    } else if (registros.length >= ETAPAS.length) {
+    } else if (registros.length >= fim) {
       btn.textContent = "Aguardando encerramento";
       btn.disabled = true;
     } else {
-      btn.textContent = "Registrar: " + ETAPAS[registros.length];
+      btn.textContent = "Registrar: " + tituloEtapaPorIndice(registros.length);
       btn.disabled = false;
     }
   }
@@ -447,12 +488,16 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
     if (chamado.lojaNome) $("lojaDestino").value = chamado.lojaNome;
     bloquearCamposIdentificacao(true);
 
+    var meta = obterCicloMeta(chamado);
+    var totalEtapas = Array.isArray(chamado.etapas) ? chamado.etapas.length : 0;
+
     alerta.className = "alerta ok";
     alerta.style.display = "block";
     alerta.textContent =
       (autoAssumido ? "Chamado aberto assumido automaticamente: " : "Chamado vinculado: ") +
       "Ticket #" + (chamado.ticket || chamado.id) +
       " • Status: " + chamado.status +
+      " • Ciclo: " + meta.ciclo + " (" + totalEtapas + "/" + meta.meta + " etapas)" +
       " • Loja: " + (chamado.lojaNome || "-") +
       " • Base: " + (chamado.baseNome || "-") +
       (chamado.contatoLoja ? " • Contato: " + chamado.contatoLoja : "");
@@ -496,7 +541,7 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
     var chamado = buscarChamadoAtivo(tec, $("nomeTecnico").value);
     var autoAssumido = false;
     if (!chamado && tec && !tecnicoEstaDeFolga(tec)) {
-      chamado = buscarEAssumirChamadoAbertoSemVolante(tec, bases, lojas);
+      chamado = buscarEAssumirChamadoAbertoSemVolante(tec, lojas);
       autoAssumido = !!chamado;
     }
     aplicarEstadoTela(chamado, tec, autoAssumido);
@@ -556,6 +601,7 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
           baseNome: $("baseOrigem").value.trim(),
           lojaNome: $("lojaDestino").value.trim(),
           status: "em_atendimento",
+          cicloAtual: 1,
           aberturaEm: new Date().toLocaleString("pt-BR"),
           etapas: []
         });
@@ -564,15 +610,19 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
 
       var ch = chamados[idx];
       ch.etapas = Array.isArray(ch.etapas) ? ch.etapas : [];
-      if (ch.etapas.length >= ETAPAS.length) {
-        setMsg("Todas as etapas já foram registradas. Preencha o encerramento abaixo.");
+      var meta = obterCicloMeta(ch);
+      ch.cicloAtual = meta.ciclo;
+
+      if (ch.etapas.length >= meta.meta) {
+        setMsg("Todas as etapas deste ciclo já foram registradas. Preencha o encerramento abaixo.");
         aplicarEstadoTela(ch, tec, false);
         return;
       }
 
-      var etapaAtual = ETAPAS[ch.etapas.length];
+      var etapaAtual = tituloEtapaPorIndice(ch.etapas.length);
       ch.etapas.push({
         etapa: etapaAtual,
+        ciclo: meta.ciclo,
         dataHora: new Date().toLocaleString("pt-BR"),
         lat: geo.coords ? geo.coords.latitude : null,
         lng: geo.coords ? geo.coords.longitude : null,
@@ -604,15 +654,16 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
 
   function exportarChamadoCsv(ch){
     var linhas = [
-      ["ticket","status","situacao","tecnico","base","loja","assinado_por","data_encerramento","observacao","etapa","data_hora","lat","lng","origem_geo"]
+      ["ticket","status","ciclo","situacao","tecnico","base","loja","assinado_por","data_encerramento","observacao","etapa","data_hora","lat","lng","origem_geo"]
     ];
     var etapas = Array.isArray(ch.etapas) ? ch.etapas : [];
     var fech = ch.fechamento || {};
+    var meta = obterCicloMeta(ch);
     etapas.forEach(function(e, i){
       linhas.push([
-        ch.ticket || "", ch.status || "", fech.situacao || "", ch.volanteNome || "",
+        ch.ticket || "", ch.status || "", e.ciclo || meta.ciclo, fech.situacao || "", ch.volanteNome || "",
         ch.baseNome || "", ch.lojaNome || "", fech.assinadoPor || "", fech.dataHora || "",
-        fech.observacao || "", (i + 1) + " - " + (e.etapa || ""), e.dataHora || "",
+        fech.observacao || (e.etapa || tituloEtapaPorIndice(i)), e.dataHora || "",
         e.lat != null ? e.lat : "", e.lng != null ? e.lng : "", e.origemGeo || ""
       ]);
     });
@@ -630,7 +681,7 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
 
   function construirRotaSvg(etapas){
     var coords = (etapas || []).map(function(e, i){
-      return { num: i + 1, etapa: e.etapa || "", dataHora: e.dataHora || "", lat: e.lat, lng: e.lng };
+      return { num: i + 1, etapa: e.etapa || tituloEtapaPorIndice(i), dataHora: e.dataHora || "", lat: e.lat, lng: e.lng };
     }).filter(function(p){ return typeof p.lat === "number" && typeof p.lng === "number" && !isNaN(p.lat) && !isNaN(p.lng); });
 
     if (!coords.length) {
@@ -652,7 +703,8 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
 
     var poly = pts.map(function(p){ return p.x.toFixed(1) + "," + p.y.toFixed(1); }).join(" ");
     var circulos = pts.map(function(p){
-      return '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="14" fill="#123b66" stroke="#fff" stroke-width="2.5"/>' +
+      var cor = p.num > 6 ? "#0f766e" : "#123b66";
+      return '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="14" fill="' + cor + '" stroke="#fff" stroke-width="2.5"/>' +
         '<text x="' + p.x.toFixed(1) + '" y="' + (p.y + 4.5).toFixed(1) + '" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="11" font-weight="bold">' + p.num + '</text>';
     }).join("");
 
@@ -665,10 +717,11 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
   function imprimirChamadoPdf(ch){
     var fech = ch.fechamento || {};
     var etapas = Array.isArray(ch.etapas) ? ch.etapas : [];
+    var meta = obterCicloMeta(ch);
     var linhasEtapas = etapas.map(function(e, i){
       return '<tr>' +
         '<td><strong>' + (i + 1) + '</strong></td>' +
-        '<td>' + esc(e.etapa || "") + '</td>' +
+        '<td>' + esc(e.etapa || tituloEtapaPorIndice(i)) + '</td>' +
         '<td>' + esc(e.dataHora || "") + '</td>' +
         '<td>' + (e.lat != null ? esc(Number(e.lat).toFixed(5) + ", " + Number(e.lng).toFixed(5)) : "-") + '</td>' +
         '<td>' + esc(e.origemGeo || "-") + '</td>' +
@@ -694,7 +747,7 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
       '.sig img{max-width:340px;border:1px solid #e2e8f0;border-radius:6px;margin-top:6px}' +
       '@media print{body{background:#fff;padding:0}}' +
       '</style></head><body>' +
-      '<div class="hdr"><h2>Comprovante de Atendimento — Ticket #' + esc(ch.ticket || ch.id) + '</h2><p>TI Controle v4.0 • Relatório de deslocamento e encerramento</p></div>' +
+      '<div class="hdr"><h2>Comprovante de Atendimento — Ticket #' + esc(ch.ticket || ch.id) + '</h2><p>TI Controle v4.0 • Ciclo ' + esc(meta.ciclo) + ' • Relatório de deslocamento e encerramento</p></div>' +
       '<div class="grid">' +
         '<div class="box"><strong>Técnico:</strong> ' + esc(ch.volanteNome || "-") + '<br><strong>Status final:</strong> ' + esc(ch.status || "-") + '</div>' +
         '<div class="box"><strong>Base:</strong> ' + esc(ch.baseNome || "-") + '<br><strong>Loja:</strong> ' + esc(ch.lojaNome || "-") + '</div>' +
