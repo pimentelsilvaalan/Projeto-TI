@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#123b66">
 <link rel="icon" href="data:,">
 <title>Histórico — TI Controle v4.0</title>
-<script src="./guarda-acesso.js"></script>
+<script src="./guarda-acesso.js?v=5"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
@@ -33,6 +33,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .item-sub{font-size:12.5px;color:#475569;margin-top:3px}
 .item-data{font-size:12px;color:#64748b;white-space:nowrap}
 .detalhes{line-height:1.55;font-size:13.5px}
+.erro-box{background:#fee2e2;border:1px solid #dc2626;color:#7f1d1d;padding:10px 12px;border-radius:8px;font-size:13px;margin-top:10px;display:none}
 #mapaHist{width:100%;height:290px;border-radius:10px;border:1px solid #cbd5e1;margin-top:12px;background:#e2e8f0}
 .assinatura-box{margin-top:12px;border:1px solid #cbd5e1;border-radius:8px;padding:10px;background:#f8fafc}
 .assinatura-box img{max-width:300px;max-height:100px;display:block;margin-top:6px;border:1px solid #e2e8f0;background:#fff;border-radius:6px}
@@ -61,11 +62,12 @@ button:disabled{opacity:.55;cursor:not-allowed}
       <button type="button" class="primary" id="btnCsv">Exportar CSV (visíveis)</button>
       <button type="button" class="secondary" id="btnPdf" disabled>PDF do selecionado</button>
     </div>
+    <div class="erro-box" id="erroHist"></div>
   </section>
 
   <section class="card">
     <h2 id="tituloLista">Lista</h2>
-    <div class="lista" id="listaHistorico"></div>
+    <div class="lista" id="listaHistorico"><p style="color:#64748b">Carregando...</p></div>
   </section>
 
   <section class="card">
@@ -89,6 +91,13 @@ button:disabled{opacity:.55;cursor:not-allowed}
   var camadaHist = null;
 
   function $(id){ return document.getElementById(id); }
+  function mostrarErro(msg){
+    var el = $("erroHist");
+    if (!el) return;
+    el.textContent = msg ? ("Aviso: " + msg) : "";
+    el.style.display = msg ? "block" : "none";
+  }
+
   function lerArray(k){
     try {
       var raw = JSON.parse(localStorage.getItem(k) || "[]");
@@ -118,29 +127,22 @@ button:disabled{opacity:.55;cursor:not-allowed}
     var legados = lerArray(LEGACY_HIST_KEY);
     var mapa = {};
 
-    principais.forEach(function(c){
+    principais.forEach(function(c, i){
       if (!c || typeof c !== "object") return;
-      var chave = String(c.id || c.ticket || Math.random());
+      var chave = String(c.id || c.ticket || ("p_" + i));
       mapa[chave] = c;
     });
-
-    legados.forEach(function(c){
+    legados.forEach(function(c, i){
       if (!c || typeof c !== "object") return;
-      var chave = String(c.id || c.ticket || Math.random());
-      if (!mapa[chave]) {
-        mapa[chave] = c;
-      } else {
-        if (!mapa[chave].fechamento && c.fechamento) mapa[chave].fechamento = c.fechamento;
-        if ((!mapa[chave].etapas || !mapa[chave].etapas.length) && Array.isArray(c.etapas)) mapa[chave].etapas = c.etapas;
-      }
+      var chave = String(c.id || c.ticket || ("l_" + i));
+      if (!mapa[chave]) mapa[chave] = c;
     });
-
     return Object.keys(mapa).map(function(k){ return mapa[k]; });
   }
 
   function pertenceAoVolanteLogado(c, sessao){
     var nomesAlvo = [norm(sessao.nome), norm(sessao.usuario)].filter(Boolean);
-    var nomeChamado = norm(c.volanteNome);
+    var nomeChamado = norm(c.volanteNome || c.tecnicoNome || c.tecnico);
     if (sessao.tecnicoId && c.volanteId && String(c.volanteId) === String(sessao.tecnicoId)) return true;
     return !!(nomeChamado && nomesAlvo.indexOf(nomeChamado) !== -1);
   }
@@ -155,38 +157,119 @@ button:disabled{opacity:.55;cursor:not-allowed}
       ? "Seus chamados encerrados (" + (sessao.nome || sessao.usuario || "Volante") + ")"
       : "Todos os chamados encerrados (visão administrativa)";
 
-    return obterRegistrosUnificados()
-      .filter(function(c){
-        var encerrado = c.status === "concluido" || c.status === "pendente" || !!c.fechamento;
-        if (!encerrado) return false;
-        if (ehVolante && !pertenceAoVolanteLogado(c, sessao)) return false;
-        if (!termo) return true;
-        var texto = [
-          c.ticket, c.volanteNome, c.lojaNome, c.baseNome, c.status,
-          c.fechamento && c.fechamento.situacao,
-          c.fechamento && c.fechamento.observacao
-        ].join(" ").toLowerCase();
-        return texto.indexOf(termo) !== -1;
-      })
-      .sort(function(a, b){
-        var da = (a.fechamento && a.fechamento.dataHora) || a.aberturaEm || "";
-        var db = (b.fechamento && b.fechamento.dataHora) || b.aberturaEm || "";
-        return String(db).localeCompare(String(da));
+    return obterRegistrosUnificados().filter(function(c){
+      var st = norm(c.status);
+      var encerrado = st === "concluido" || st === "concluído" || st === "pendente" || st === "encerrado" || !!c.fechamento;
+      if (!encerrado) return false;
+      if (ehVolante && !pertenceAoVolanteLogado(c, sessao)) return false;
+      if (!termo) return true;
+      var texto = [
+        c.ticket, c.volanteNome, c.lojaNome, c.baseNome, c.status,
+        c.fechamento && c.fechamento.situacao,
+        c.fechamento && c.fechamento.observacao
+      ].join(" ").toLowerCase();
+      return texto.indexOf(termo) !== -1;
+    }).sort(function(a, b){
+      var da = (a.fechamento && a.fechamento.dataHora) || a.aberturaEm || "";
+      var db = (b.fechamento && b.fechamento.dataHora) || b.aberturaEm || "";
+      return String(db).localeCompare(String(da));
+    });
+  }
+
+  function renderMapaHistorico(c){
+    try {
+      if (!window.L || !c) return;
+      if (!mapaHist) {
+        mapaHist = L.map("mapaHist").setView([-23.5505, -46.6333], 12);
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(mapaHist);
+        camadaHist = L.layerGroup().addTo(mapaHist);
+      }
+      camadaHist.clearLayers();
+      var pontos = [];
+      (c.etapas || []).forEach(function(e, i){
+        if (typeof e.lat === "number" && typeof e.lng === "number" && !isNaN(e.lat) && !isNaN(e.lng)) {
+          var ll = [e.lat, e.lng];
+          pontos.push(ll);
+          var cor = (i + 1) > 6 ? "#0f766e" : "#123b66";
+          L.marker(ll, {
+            icon: L.divIcon({
+              className: "pino-etapa",
+              html: '<div style="background:' + cor + ';color:#fff;border:2px solid #fff;border-radius:999px;width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:11px">' + (i + 1) + '</div>',
+              iconSize: [26, 26],
+              iconAnchor: [13, 13]
+            })
+          }).addTo(camadaHist);
+        }
       });
+      if (pontos.length > 1) {
+        L.polyline(pontos, { color: "#123b66", weight: 3.5, dashArray: "6,6" }).addTo(camadaHist);
+        mapaHist.fitBounds(pontos, { padding: [28, 28] });
+      } else if (pontos.length === 1) {
+        mapaHist.setView(pontos[0], 15);
+      }
+      setTimeout(function(){ if (mapaHist) mapaHist.invalidateSize(); }, 150);
+    } catch(e){}
   }
 
-  function calcularDistanciaKm(etapas){
-    if (!Array.isArray(etapas) || etapas.length < 2) return 0;
-    function rad(g){ return g * Math.PI / 180; }
-    var total = 0;
-    for (var i = 1; i < etapas.length; i++) {
-      var a = etapas[i - 1], b = etapas[i];
-      if ([a.lat, a.lng, b.lat, b.lng].some(function(v){ return typeof v !== "number" || isNaN(v); })) continue;
-      var dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
-      var h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
-      total += 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+  function selecionar(c){
+    selecionadoId = c ? String(c.id || c.ticket) : null;
+    $("btnPdf").disabled = !c;
+    if (!c) {
+      $("detalhes").textContent = "Selecione um chamado na lista.";
+      $("boxAssinatura").style.display = "none";
+      return;
     }
-    return total;
+    var fech = c.fechamento || {};
+    var etapas = Array.isArray(c.etapas) ? c.etapas : [];
+    $("detalhes").innerHTML =
+      "<strong>Ticket:</strong> " + esc(c.ticket || c.id) + "<br>" +
+      "<strong>Técnico:</strong> " + esc(c.volanteNome || "-") + "<br>" +
+      "<strong>Base → Loja:</strong> " + esc(c.baseNome || "-") + " → " + esc(c.lojaNome || "-") + "<br>" +
+      "<strong>Resultado:</strong> " + esc(fech.situacao || c.status || "-") + "<br>" +
+      "<strong>Etapas:</strong> " + etapas.length + "<br>" +
+      "<strong>Finalizado em:</strong> " + esc(fech.dataHora || "-") + "<br>" +
+      "<strong>Observação:</strong> " + esc(fech.observacao || c.observacoes || "-");
+
+    if (fech.assinaturaDataUrl) {
+      $("boxAssinatura").style.display = "block";
+      $("imgAssinatura").innerHTML = '<img src="' + fech.assinaturaDataUrl + '" alt="Assinatura">';
+    } else {
+      $("boxAssinatura").style.display = "none";
+    }
+    renderMapaHistorico(c);
   }
 
-  function renderMapaHistorico(
+  function render(){
+    try {
+      mostrarErro("");
+      var filtrados = obterFiltrados();
+      var temBusca = !!norm($("busca").value);
+      var exibidos = temBusca ? filtrados : filtrados.slice(0, 10);
+
+      $("tituloLista").textContent = temBusca
+        ? "Resultados (" + filtrados.length + ")"
+        : "Lista (" + exibidos.length + " de " + filtrados.length + " encerrados)";
+
+      if (!exibidos.length) {
+        $("listaHistorico").innerHTML = "<p style='color:#64748b'>Nenhum chamado encerrado encontrado para este perfil.</p>";
+        selecionar(null);
+        return;
+      }
+
+      $("listaHistorico").innerHTML = exibidos.map(function(c){
+        var id = String(c.id || c.ticket);
+        var fech = c.fechamento || {};
+        var sit = fech.situacao || c.status || "concluido";
+        var ativo = id === selecionadoId ? " ativo" : "";
+        return '<div class="item' + ativo + '" data-id="' + esc(id) + '">' +
+          '<div>' +
+            '<div class="item-titulo">Ticket ' + esc(c.ticket || id) + ' — ' + esc(c.volanteNome || "-") + '</div>' +
+            '<div class="item-sub">' + esc(c.baseNome || "-") + ' → ' + esc(c.lojaNome || "-") + ' • ' + esc(sit) + '</div>' +
+          '</div>' +
+          '<div class="item-data">' + esc(fech.dataHora || c.aberturaEm || "") + '</div>' +
+        '</div>';
+      }).join("");
+
+      var atual = filtrados.find(function(c){ return String(c.id || c.ticket) === selecionadoId; }) || filtrados[0];
+      selecionar(atual);
+    } catch(e){
