@@ -1,798 +1,357 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-<script src="./guarda-acesso.js"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#123b66">
 <link rel="icon" href="data:,">
-<title>TI Controle</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<title>TI Controle — Volante</title>
+<script src="./guarda-acesso.js"></script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:16px;font-family:Arial,sans-serif;background:#f1f4f8;color:#202b38}
-main{max-width:660px;margin:auto}
-header{background:#123b66;color:white;padding:22px;border-radius:14px;margin-bottom:16px}
-header h1{margin:0 0 6px;font-size:24px}
-header p{margin:0;font-size:14px;opacity:.92}
-.card{background:white;padding:18px;border-radius:12px;margin-bottom:15px;box-shadow:0 2px 8px #0001}
-h2{font-size:19px;color:#123b66;margin-top:0}
-label{display:block;font-weight:bold;margin:13px 0 6px}
-input,textarea,select{width:100%;padding:13px;border:1px solid #ccd4df;border-radius:8px;font-size:16px;background:white}
-button{width:100%;padding:14px;border:0;border-radius:8px;background:#123b66;color:white;font-size:16px;font-weight:bold;margin-top:12px;cursor:pointer}
-button:disabled{background:#aab4c0;cursor:not-allowed}
-.secondary{background:#526579}
-.outline{background:white;color:#123b66;border:1.5px solid #123b66}
-.btn-link{display:block;width:100%;text-align:center;text-decoration:none;padding:14px;border-radius:8px;background:#0f766e;color:#fff;font-size:16px;font-weight:bold;margin-top:10px}
-.btn-link.slate{background:#334155}
-.status{background:#eaf1f8;padding:13px;border-radius:8px;color:#123b66;font-weight:bold}
-.step{padding:10px 0;border-bottom:1px solid #eee}
-.step:last-child{border:0}
-.small{font-size:13px;color:#667085}
-#message{white-space:pre-wrap;margin-top:12px;font-size:14px;color:#123b66}
-#mapa{height:300px;border-radius:10px;margin-top:12px;border:1px solid #ccd4df;background:#e8eef2}
-#assinaturaCanvas{width:100%;height:150px;border:1.5px dashed #9aa7b8;border-radius:8px;background:#fafbfd;touch-action:none}
-.row-btns{display:flex;gap:10px}
-.row-btns button{margin-top:8px}
-
-/* Bandeiras no mapa Leaflet */
-.flag-marker{display:inline-flex;align-items:center;gap:4px;transform:translate(-4px,-26px);white-space:nowrap;pointer-events:auto}
-.flag-pole{width:3px;height:26px;background:#111827;border-radius:2px;box-shadow:0 0 0 1px #fff}
-.flag-cloth{background:var(--flag-color,#123b66);color:#fff;font-size:11px;font-weight:700;padding:3px 7px;border-radius:0 6px 6px 0;border:1.5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3)}
-footer{text-align:center;color:#718096;font-size:13px;padding:15px}
+.wrap{max-width:960px;margin:0 auto}
+header{background:#123b66;color:#fff;padding:18px 22px;border-radius:12px;margin-top:10px}
+header h1{margin:0;font-size:22px}
+header p{margin:4px 0 0;font-size:13.5px;opacity:.9}
+.card{background:#fff;border-radius:12px;padding:18px;box-shadow:0 2px 10px rgba(0,0,0,.06);margin-top:14px}
+h2{margin:0 0 12px;font-size:18px;color:#123b66}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+label{display:block;font-size:12.5px;font-weight:bold;color:#334155;margin-bottom:4px}
+input,select{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;background:#fff}
+input[readonly]{background:#f8fafc;color:#334155}
+.hint{font-size:12.5px;color:#475569;margin-top:6px;min-height:18px}
+.alerta{background:#fef3c7;border:1px solid #f59e0b;color:#78350f;padding:11px 14px;border-radius:8px;font-size:13px;margin-top:12px;display:none}
+.alerta.ok{background:#dcfce7;border-color:#16a34a;color:#14532d}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+button{border:0;border-radius:8px;padding:11px 16px;font-weight:bold;cursor:pointer;font-size:14px}
+.primary{background:#123b66;color:#fff}
+.success{background:#15803d;color:#fff}
+.secondary{background:#64748b;color:#fff}
+.etapas{margin-top:14px;display:grid;gap:8px}
+.etapa{border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13.5px}
+.msg{margin-top:10px;font-size:13px;font-weight:bold;color:#0f766e;min-height:18px}
+.msg.err{color:#b91c1c}
+#mapa{width:100%;height:320px;border-radius:10px;border:1px solid #cbd5e1;margin-top:12px;background:#e2e8f0;display:flex;align-items:center;justify-content:center;color:#475569;font-size:13.5px}
 </style>
 </head>
 <body>
-<main>
-<header>
-  <h1>TI Controle</h1>
-  <p>Monitorização de deslocamentos e atendimentos às lojas (modo teste)</p>
-</header>
+<div class="wrap">
+  <header>
+    <h1>TI Controle</h1>
+    <p>Monitorização de deslocamentos e atendimentos às lojas (fluxo do volante)</p>
+  </header>
 
-<section class="card">
-  <h2>Identificação do técnico</h2>
+  <section class="card">
+    <h2>Identificação do técnico</h2>
+    <div class="grid">
+      <div>
+        <label for="atalhoTecnico">Atalho de cadastro (opcional)</label>
+        <select id="atalhoTecnico">
+          <option value="">Selecione um técnico cadastrado</option>
+        </select>
+      </div>
+      <div>
+        <label for="nomeTecnico">Nome do técnico</label>
+        <input id="nomeTecnico" placeholder="Ex.: Alan">
+      </div>
+      <div>
+        <label for="numeroChamado">Número do chamado (16 dígitos)</label>
+        <input id="numeroChamado" inputmode="numeric" maxlength="16" placeholder="Apenas números">
+      </div>
+      <div>
+        <label for="baseOrigem">Base de origem</label>
+        <input id="baseOrigem" placeholder="Ex.: Base São Paulo Central">
+      </div>
+      <div>
+        <label for="lojaDestino">Loja de destino</label>
+        <input id="lojaDestino" placeholder="Ex.: Loja Paulista 101">
+      </div>
+    </div>
+    <div class="hint" id="infoCadastro"></div>
+    <div class="alerta" id="alertaChamado"></div>
 
-  <div id="vinculoBox" style="display:none">
-    <label for="tecnicoCadastro">Atalho de cadastro (opcional)</label>
-    <select id="tecnicoCadastro">
-      <option value="">Preenchimento manual</option>
-    </select>
-    <div class="small" id="vinculoInfo" style="margin-top:6px"></div>
-  </div>
+    <div class="btn-row">
+      <button type="button" class="primary" id="btnEtapa">Registrar próxima etapa</button>
+      <button type="button" class="secondary" id="btnLimparEstado">Limpar seleção local</button>
+    </div>
+    <div class="msg" id="msgGps"></div>
 
-  <label for="tecnico">Nome do técnico</label>
-  <input id="tecnico" placeholder="Digite o seu nome">
+    <div class="etapas" id="listaEtapas"></div>
+    <div id="mapa">Mapa de deslocamento (carregado quando houver coordenadas ou integração Leaflet)</div>
+  </section>
+</div>
 
-  <label for="ticket">Número do chamado (16 dígitos)</label>
-  <input id="ticket" inputmode="numeric" maxlength="16" placeholder="Apenas números">
-
-  <label for="base">Base de origem</label>
-  <input id="base" list="listaBasesDatalist" placeholder="Digite a base">
-  <datalist id="listaBasesDatalist"></datalist>
-
-  <label for="loja">Loja de destino</label>
-  <input id="loja" list="listaLojasDatalist" placeholder="Digite a loja">
-  <datalist id="listaLojasDatalist"></datalist>
-</section>
-
-<section class="card">
-  <h2>Deslocamento e atendimento</h2>
-  <div class="status" id="status">Preencha os dados para iniciar.</div>
-  <div class="small" id="gpsStats" style="margin-top:8px">Rastreamento: a aguardar início.</div>
-  <div id="steps">
-    <div class="step">⬜ 1. Saída da Base</div>
-    <div class="step">⬜ 2. Chegada à Loja</div>
-    <div class="step">⬜ 3. Início do Atendimento</div>
-    <div class="step">⬜ 4. Final do Atendimento</div>
-    <div class="step">⬜ 5. Saída da Loja</div>
-    <div class="step">⬜ 6. Chegada à Base</div>
-  </div>
-  <button id="action" type="button" disabled>Registrar saída da base</button>
-  <div id="message" role="status"></div>
-  <div id="mapa"></div>
-</section>
-
-<section class="card">
-  <h2>Resultado e assinatura</h2>
-  <label for="resultado">Resultado</label>
-  <select id="resultado">
-    <option value="">Selecione</option>
-    <option value="Solucionado">Solucionado</option>
-    <option value="Pendente">Pendente</option>
-  </select>
-
-  <label for="observacao">Observação</label>
-  <textarea id="observacao" rows="3" placeholder="Descreva o atendimento"></textarea>
-
-  <label for="assinaturaCanvas">Assinatura do técnico / responsável</label>
-  <canvas id="assinaturaCanvas" width="600" height="150"></canvas>
-  <div class="row-btns">
-    <button id="btnLimparAss" type="button" class="outline">Limpar assinatura</button>
-  </div>
-
-  <button id="btnFinalizar" type="button" class="secondary" disabled>Finalizar, gerar PDF e CSV</button>
-</section>
-
-<section class="card">
-  <h2>Histórico e exportação</h2>
-  <p id="historico">Nenhum atendimento guardado neste dispositivo.</p>
-  <button id="btnCSV" type="button">Exportar histórico CSV</button>
-  <a class="btn-link" href="./historico.html">Abrir histórico de chamados (mapa e detalhes)</a>
-  <a class="btn-link slate" href="./cadastros.html">Cadastros (bases, lojas e técnicos)</a>
-</section>
-
-<footer>TI Controle Web</footer>
-</main>
-
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
 <script>
 (function(){
-  var etapas = [
-    "Saída da Base",
-    "Chegada à Loja",
-    "Início do Atendimento",
-    "Final do Atendimento",
-    "Saída da Loja",
-    "Chegada à Base"
+  var CHAMADOS_KEY = "ti_controle_chamados_v4";
+  var TEC_KEY = "ti_controle_tecnicos_v4";
+  var BASES_KEY = "ti_controle_bases_v4";
+  var LOJAS_KEY = "ti_controle_lojas_v4";
+  var SESSAO_KEY = "ti_sessao_v4";
+  var STATUS_ATIVOS = ["aberto", "despachado", "em_atendimento"];
+
+  var ETAPAS = [
+    "1. Saída da Base",
+    "2. Chegada na Loja",
+    "3. Início do Atendimento",
+    "4. Final do Atendimento",
+    "5. Saída da Loja",
+    "6. Chegada à Base"
   ];
-  var coresEtapas = [
-    "#16a34a",
-    "#0284c7",
-    "#7c3aed",
-    "#d97706",
-    "#db2777",
-    "#dc2626"
-  ];
-  var STORAGE_KEY = "ti_controle_registros_v3";
-  var CAD_KEYS = {
-    bases: "ti_controle_bases_v4",
-    lojas: "ti_controle_lojas_v4",
-    tecnicos: "ti_controle_tecnicos_v4"
-  };
-  var viagem = null;
-  var etapaAtual = 0;
-  var concluidoEtapas = false;
-  var watchId = null;
-  var mapa = null;
-  var polyline = null;
-  var camadaBandeiras = null;
-  var marcador = null;
-  var assinou = false;
-  var desenhando = false;
-  var cadBases = [], cadLojas = [], cadTecnicos = [];
+
+  var chamadoVinculadoId = null;
 
   function $(id){ return document.getElementById(id); }
-  function mostrar(msg){ if ($("message")) $("message").textContent = msg; }
+  function ler(k){ try { return JSON.parse(localStorage.getItem(k) || "[]"); } catch(e){ return []; } }
+  function gravar(k, v){ localStorage.setItem(k, JSON.stringify(v)); }
+  function lerSessao(){ try { return JSON.parse(sessionStorage.getItem(SESSAO_KEY) || "null"); } catch(e){ return null; } }
+  function norm(s){ return String(s || "").trim().toLowerCase(); }
+  function esc(s){ return String(s || "").replace(/[&<>"']/g, function(m){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]; }); }
 
-  function lerStorage(chave, padrao){
-    try {
-      var raw = localStorage.getItem(chave);
-      return raw ? JSON.parse(raw) : padrao;
-    } catch (e) { return padrao; }
+  function setMsg(txt, isErr){
+    var el = $("msgGps");
+    el.textContent = txt || "";
+    el.className = "msg" + (isErr ? " err" : "");
   }
 
-  function gravarStorage(chave, valor){
-    try { localStorage.setItem(chave, JSON.stringify(valor)); } catch (e) {}
+  function popularTecnicos(){
+    var tecs = ler(TEC_KEY);
+    var sel = $("atalhoTecnico");
+    sel.innerHTML = '<option value="">Selecione um técnico cadastrado</option>' + tecs.map(function(t){
+      return '<option value="' + esc(t.id) + '">' + esc(t.nome) + '</option>';
+    }).join("");
   }
 
-  function deg2rad(d){ return d * Math.PI / 180; }
-  function distanciaMetros(a, b){
-    var R = 6371000;
-    var dLat = deg2rad(b.latitude - a.latitude);
-    var dLon = deg2rad(b.longitude - a.longitude);
-    var s1 = Math.sin(dLat / 2);
-    var s2 = Math.sin(dLon / 2);
-    var h = s1 * s1 + Math.cos(deg2rad(a.latitude)) * Math.cos(deg2rad(b.latitude)) * s2 * s2;
-    return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+  function buscarChamadoAtivo(tec, nomeDigitado){
+    var chamados = ler(CHAMADOS_KEY);
+    var nomeAlvo = norm((tec && tec.nome) || nomeDigitado || "");
+    return chamados.find(function(c){
+      if (STATUS_ATIVOS.indexOf(c.status) === -1) return false;
+      var porId = !!(tec && tec.id && c.volanteId && String(c.volanteId) === String(tec.id));
+      var porNome = !!(nomeAlvo && norm(c.volanteNome) === nomeAlvo);
+      return porId || porNome;
+    }) || null;
   }
 
-  function distanciaKm(trilha){
-    if (!trilha || trilha.length < 2) return 0;
-    var m = 0;
-    for (var i = 1; i < trilha.length; i++) m += distanciaMetros(trilha[i - 1], trilha[i]);
-    return m / 1000;
-  }
-
-  function escaparHTML(s){
-    return String(s || "").replace(/[&<>"']/g, function(ch){
-      return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[ch];
-    });
-  }
-
-  function initCadastrosAtalho(){
-    cadBases = lerStorage(CAD_KEYS.bases, []);
-    cadLojas = lerStorage(CAD_KEYS.lojas, []);
-    cadTecnicos = lerStorage(CAD_KEYS.tecnicos, []);
-
-    $("listaBasesDatalist").innerHTML = cadBases.map(function(b){
-      return '<option value="' + escaparHTML(b.nome) + '"></option>';
+  function renderEtapas(chamado){
+    var registros = (chamado && Array.isArray(chamado.etapas)) ? chamado.etapas : [];
+    $("listaEtapas").innerHTML = ETAPAS.map(function(titulo, i){
+      var reg = registros[i];
+      var statusTxt = reg ? (reg.dataHora || "Registrado") : "Pendente";
+      return '<div class="etapa"><strong>' + esc(titulo) + '</strong><span>' + esc(statusTxt) + '</span></div>';
     }).join("");
 
-    $("listaLojasDatalist").innerHTML = cadLojas.map(function(l){
-      return '<option value="' + escaparHTML(l.nome) + '"></option>';
-    }).join("");
+    var btn = $("btnEtapa");
+    if (!chamado) {
+      btn.textContent = "Registrar próxima etapa";
+      btn.disabled = false;
+      return;
+    }
+    if (chamado.status === "concluido" || registros.length >= ETAPAS.length) {
+      btn.textContent = "Atendimento concluído";
+      btn.disabled = true;
+    } else {
+      btn.textContent = "Registrar: " + ETAPAS[registros.length];
+      btn.disabled = false;
+    }
+  }
 
-    if (!cadTecnicos.length) {
-      $("vinculoBox").style.display = "none";
+  function aplicarChamadoNaTela(chamado, tec){
+    var alerta = $("alertaChamado");
+    if (!chamado) {
+      chamadoVinculadoId = null;
+      $("numeroChamado").readOnly = false;
+      $("baseOrigem").readOnly = false;
+      $("lojaDestino").readOnly = false;
+      alerta.style.display = "none";
+      renderEtapas(null);
       return;
     }
 
-    $("vinculoBox").style.display = "block";
-    $("tecnicoCadastro").innerHTML = '<option value="">Preenchimento manual</option>' + cadTecnicos.map(function(t){
-      return '<option value="' + escaparHTML(t.id) + '">' + escaparHTML(t.nome) + '</option>';
-    }).join("");
+    chamadoVinculadoId = chamado.id;
+    $("numeroChamado").value = chamado.ticket || "";
+    $("baseOrigem").value = chamado.baseNome || $("baseOrigem").value;
+    $("lojaDestino").value = chamado.lojaNome || $("lojaDestino").value;
+    $("numeroChamado").readOnly = true;
+    $("baseOrigem").readOnly = true;
+    $("lojaDestino").readOnly = true;
 
-    $("tecnicoCadastro").addEventListener("change", function(){
-      var id = $("tecnicoCadastro").value;
-      var tec = cadTecnicos.find(function(t){ return t.id === id; });
-      if (!tec) {
-        $("vinculoInfo").textContent = "";
+    alerta.className = "alerta ok";
+    alerta.style.display = "block";
+    alerta.textContent =
+      "Chamado ativo vinculado automaticamente: Ticket #" + (chamado.ticket || chamado.id) +
+      " • Status: " + chamado.status +
+      " • Loja: " + (chamado.lojaNome || "-") +
+      " • Base: " + (chamado.baseNome || "-") +
+      (chamado.contatoLoja ? " • Contato: " + chamado.contatoLoja : "");
+
+    renderEtapas(chamado);
+  }
+
+  function aoSelecionarTecnico(){
+    var tecId = $("atalhoTecnico").value;
+    var tecs = ler(TEC_KEY);
+    var bases = ler(BASES_KEY);
+    var lojas = ler(LOJAS_KEY);
+    var tec = tecs.find(function(t){ return String(t.id) === String(tecId); }) || null;
+
+    if (tec) {
+      $("nomeTecnico").value = tec.nome || "";
+      var base = bases.find(function(b){ return String(b.id) === String(tec.baseFixaId); });
+      var nomesLojas = (tec.lojasPermitidasIds || []).map(function(id){
+        var lj = lojas.find(function(x){ return String(x.id) === String(id); });
+        return lj ? lj.nome : id;
+      });
+      $("infoCadastro").textContent =
+        "Base fixa: " + (base ? base.nome : "-") +
+        " • Lojas permitidas: " + (nomesLojas.length ? nomesLojas.join(", ") : "Nenhuma");
+      if (base && !$("baseOrigem").value) $("baseOrigem").value = base.nome;
+    } else {
+      $("infoCadastro").textContent = "";
+    }
+
+    var chamado = buscarChamadoAtivo(tec, $("nomeTecnico").value);
+    aplicarChamadoNaTela(chamado, tec);
+  }
+
+  function obterPosicaoComFallback(){
+    return new Promise(function(resolve){
+      if (!navigator.geolocation) {
+        resolve({ coords: null, origem: "sem_geolocalizacao" });
         return;
       }
-      $("tecnico").value = tec.nome;
-      var baseObj = cadBases.find(function(b){ return b.id === tec.baseFixaId; });
-      if (baseObj) $("base").value = baseObj.nome;
-
-      var permitidas = (tec.lojasPermitidasIds || []).map(function(lid){
-        var l = cadLojas.find(function(x){ return x.id === lid; });
-        return l ? l.nome : null;
-      }).filter(Boolean);
-
-      $("listaLojasDatalist").innerHTML = (permitidas.length ? permitidas : cadLojas.map(function(l){ return l.nome; })).map(function(nome){
-        return '<option value="' + escaparHTML(nome) + '"></option>';
-      }).join("");
-
-      $("vinculoInfo").textContent =
-        "Base fixa: " + (baseObj ? baseObj.nome : "não definida") +
-        " • Lojas permitidas: " + (permitidas.length ? permitidas.join(", ") : "todas");
-      atualizarTela();
-    });
-  }
-
-  function initMapa(){
-    if (mapa || !window.L) return;
-    try {
-      mapa = L.map("mapa").setView([-23.52426, -46.57653], 15);
-      var osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-        attribution: "&copy; OpenStreetMap"
-      });
-      osm.addTo(mapa);
-      polyline = L.polyline([], { color: "#dc2626", weight: 4 }).addTo(mapa);
-      camadaBandeiras = L.layerGroup().addTo(mapa);
-    } catch (e) {}
-  }
-
-  function criarIconeBandeira(numero, rotulo, cor){
-    return L.divIcon({
-      className: "",
-      iconSize: [0, 0],
-      iconAnchor: [0, 0],
-      html:
-        '<div class="flag-marker" style="--flag-color:' + cor + '">' +
-          '<div class="flag-pole"></div>' +
-          '<div class="flag-cloth">' + numero + ". " + escaparHTML(rotulo) + '</div>' +
-        '</div>'
-    });
-  }
-
-  function atualizarBandeirasMapa(){
-    if (!mapa || !camadaBandeiras || !window.L) return;
-    camadaBandeiras.clearLayers();
-    if (!viagem || !viagem.eventos) return;
-
-    viagem.eventos.forEach(function(ev, i){
-      if (!ev) return;
-      var cor = coresEtapas[i % coresEtapas.length];
-      var marker = L.marker([ev.latitude, ev.longitude], {
-        icon: criarIconeBandeira(i + 1, ev.etapa, cor),
-        zIndexOffset: 500 + i
-      });
-      marker.bindTooltip((i + 1) + ". " + ev.etapa + " — " + ev.dataHora);
-      marker.addTo(camadaBandeiras);
-    });
-  }
-
-  function atualizarMapa(){
-    if (!mapa || !viagem || !viagem.trilha.length) return;
-    var pts = viagem.trilha.map(function(p){ return [p.latitude, p.longitude]; });
-    polyline.setLatLngs(pts);
-    var ultimo = pts[pts.length - 1];
-    if (!marcador) marcador = L.circleMarker(ultimo, { radius: 7, color: "#111827", fillColor: "#ffffff", fillOpacity: 0.95 }).addTo(mapa);
-    else marcador.setLatLng(ultimo);
-    atualizarBandeirasMapa();
-    mapa.setView(ultimo, Math.max(mapa.getZoom(), 15));
-  }
-
-  function initAssinatura(){
-    var c = $("assinaturaCanvas");
-    if (!c) return;
-    var ctx = c.getContext("2d");
-    ctx.lineWidth = 2.5;
-    ctx.lineCap = "round";
-    ctx.strokeStyle = "#123b66";
-
-    function ponto(e){
-      var r = c.getBoundingClientRect();
-      var s = e.touches ? e.touches[0] : e;
-      return {
-        x: (s.clientX - r.left) * (c.width / Math.max(r.width, 1)),
-        y: (s.clientY - r.top) * (c.height / Math.max(r.height, 1))
-      };
-    }
-
-    function down(e){ e.preventDefault(); desenhando = true; assinou = true; var p = ponto(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); }
-    function move(e){ if (!desenhando) return; e.preventDefault(); var p = ponto(e); ctx.lineTo(p.x, p.y); ctx.stroke(); }
-    function up(){ desenhando = false; }
-
-    c.onmousedown = down;
-    c.onmousemove = move;
-    window.addEventListener("mouseup", up);
-    c.ontouchstart = down;
-    c.ontouchmove = move;
-    window.addEventListener("touchend", up);
-  }
-
-  function limparAssinatura(){
-    var c = $("assinaturaCanvas");
-    if (!c) return;
-    c.getContext("2d").clearRect(0, 0, c.width, c.height);
-    assinou = false;
-  }
-
-  function camposValidos(){
-    var ticket = ($("ticket").value || "").replace(/\D/g, "");
-    return Boolean(
-      ($("tecnico").value || "").trim() &&
-      /^\d{16}$/.test(ticket) &&
-      ($("base").value || "").trim() &&
-      ($("loja").value || "").trim()
-    );
-  }
-
-  function atualizarTela(){
-    var ok = camposValidos();
-    var actionBtn = $("action");
-    var finalBtn = $("btnFinalizar");
-    var statusEl = $("status");
-    var stepsEl = $("steps");
-
-    if (!viagem) {
-      statusEl.textContent = ok
-        ? "Pronto para iniciar — clique em Registrar saída da base."
-        : "Preencha os dados para iniciar.";
-      actionBtn.textContent = "Registrar saída da base";
-      actionBtn.disabled = !ok;
-      finalBtn.disabled = true;
-    } else if (concluidoEtapas) {
-      statusEl.textContent = "6 etapas concluídas — preencha Resultado e clique em Finalizar.";
-      actionBtn.textContent = "Etapas concluídas";
-      actionBtn.disabled = true;
-      finalBtn.disabled = false;
-    } else {
-      statusEl.textContent = "Em andamento — " + etapas[etapaAtual];
-      actionBtn.textContent = "Registrar " + etapas[etapaAtual];
-      actionBtn.disabled = false;
-      finalBtn.disabled = true;
-    }
-
-    if (stepsEl) {
-      stepsEl.innerHTML = etapas.map(function(nome, i){
-        var ev = viagem && viagem.eventos && viagem.eventos[i];
-        var icone = ev ? "🚩 " : "⬜ ";
-        var detalhe = ev ? '<div class="small">' + escaparHTML(ev.dataHora) + "</div>" : "";
-        return '<div class="step">' + icone + (i + 1) + ". " + escaparHTML(nome) + detalhe + "</div>";
-      }).join("");
-    }
-  }
-
-  function obterGPS(){
-    return new Promise(function(resolve, reject){
-      if (!navigator.geolocation) return reject(new Error("Navegador sem suporte a GPS."));
       navigator.geolocation.getCurrentPosition(
-        function(pos){ resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude, precisao: pos.coords.accuracy }); },
-        function(err){ reject(new Error(err.code === 1 ? "Permissão de GPS negada no navegador." : "Falha ao obter GPS.")); },
-        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+        function(pos){ resolve({ coords: pos.coords, origem: "gps_alta_precisao" }); },
+        function(){
+          navigator.geolocation.getCurrentPosition(
+            function(pos2){ resolve({ coords: pos2.coords, origem: "rede_fallback" }); },
+            function(){ resolve({ coords: null, origem: "falha_gps" }); },
+            { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 }
+          );
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
       );
     });
   }
 
-  function iniciarWatch(){
-    if (watchId !== null || !navigator.geolocation) return;
-    watchId = navigator.geolocation.watchPosition(
-      function(pos){
-        if (!viagem || concluidoEtapas) return;
-        var pt = {
-          dataHora: new Date().toLocaleString("pt-BR"),
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-          precisao: pos.coords.accuracy
-        };
-        var ant = viagem.trilha[viagem.trilha.length - 1];
-        if (!ant || distanciaMetros(ant, pt) >= 8) {
-          viagem.trilha.push(pt);
-          atualizarMapa();
-        }
-        $("gpsStats").textContent = "Rastreamento ativo • " + viagem.trilha.length + " pontos • " + distanciaKm(viagem.trilha).toFixed(2) + " km";
-      },
-      function(){},
-      { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
-    );
-  }
+  function registrarProximaEtapa(){
+    var nome = $("nomeTecnico").value.trim();
+    var ticket = $("numeroChamado").value.replace(/\D/g, "");
+    if (!nome) { setMsg("Informe o nome do técnico.", true); return; }
+    if (ticket.length !== 16) { setMsg("Informe um número de chamado com 16 dígitos.", true); return; }
 
-  function pararWatch(){
-    if (watchId !== null && navigator.geolocation) {
-      navigator.geolocation.clearWatch(watchId);
-      watchId = null;
-    }
-  }
+    setMsg("Obtendo localização...");
+    obterPosicaoComFallback().then(function(geo){
+      var chamados = ler(CHAMADOS_KEY);
+      var tecs = ler(TEC_KEY);
+      var tec = tecs.find(function(t){ return String(t.id) === String($("atalhoTecnico").value) || norm(t.nome) === norm(nome); });
 
-  function registrarEtapa(){
-    if (!viagem && !camposValidos()) {
-      mostrar("Preencha todos os campos (ticket com exatamente 16 dígitos).");
-      return;
-    }
-    $("action").disabled = true;
-    mostrar("A obter localização GPS...");
-
-    obterGPS().then(function(gps){
-      if (!viagem) {
-        viagem = {
-          tecnico: $("tecnico").value.trim(),
-          ticket: $("ticket").value.replace(/\D/g, ""),
-          base: $("base").value.trim(),
-          loja: $("loja").value.trim(),
-          eventos: [],
-          trilha: []
-        };
-        etapaAtual = 0;
-        concluidoEtapas = false;
+      var idx = -1;
+      if (chamadoVinculadoId) {
+        idx = chamados.findIndex(function(c){ return String(c.id) === String(chamadoVinculadoId); });
+      }
+      if (idx === -1) {
+        idx = chamados.findIndex(function(c){ return String(c.ticket) === ticket && STATUS_ATIVOS.indexOf(c.status) !== -1; });
       }
 
-      var ev = {
-        etapa: etapas[etapaAtual],
-        dataHora: new Date().toLocaleString("pt-BR"),
-        latitude: gps.latitude,
-        longitude: gps.longitude,
-        precisao: gps.precisao
-      };
-
-      viagem.eventos[etapaAtual] = ev;
-      viagem.trilha.push(ev);
-      iniciarWatch();
-      atualizarMapa();
-
-      if (etapaAtual < etapas.length - 1) {
-        etapaAtual++;
-        mostrar("Bandeira registada: " + (viagem.eventos.length) + ". " + ev.etapa);
-      } else {
-        concluidoEtapas = true;
-        mostrar("Chegada à Base registada. Preencha Resultado e clique em Finalizar.");
-      }
-    }).catch(function(e){
-      mostrar(e.message);
-    }).finally(function(){
-      atualizarTela();
-    });
-  }
-
-  function gerarImagemTrajeto(registro){
-    var trilha = (registro && registro.trilha) || [];
-    var eventos = (registro && registro.eventos) || [];
-    var canvas = document.createElement("canvas");
-    canvas.width = 1080;
-    canvas.height = 480;
-    var ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#e8eef2";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    if (!trilha.length) return Promise.resolve(canvas.toDataURL("image/jpeg", 0.8));
-
-    var lats = trilha.map(function(p){ return p.latitude; });
-    var lons = trilha.map(function(p){ return p.longitude; });
-    var padLat = Math.max((Math.max.apply(null, lats) - Math.min.apply(null, lats)) * 0.25, 0.0016);
-    var padLon = Math.max((Math.max.apply(null, lons) - Math.min.apply(null, lons)) * 0.25, 0.0016);
-    var minLat = Math.min.apply(null, lats) - padLat;
-    var maxLat = Math.max.apply(null, lats) + padLat;
-    var minLon = Math.min.apply(null, lons) - padLon;
-    var maxLon = Math.max.apply(null, lons) + padLon;
-
-    var span = Math.max(maxLat - minLat, maxLon - minLon);
-    var z = span > 0.08 ? 13 : span > 0.03 ? 15 : 16;
-    var scale = 256 * Math.pow(2, z);
-
-    function proj(lat, lon){
-      var x = (lon + 180) / 360 * scale;
-      var s = Math.sin(deg2rad(lat));
-      var y = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * scale;
-      return { x: x, y: y };
-    }
-
-    var p0 = proj(maxLat, minLon);
-    var p1 = proj(minLat, maxLon);
-    var cx = (p0.x + p1.x) / 2;
-    var cy = (p0.y + p1.y) / 2;
-    var k = Math.min(
-      (canvas.width - 110) / Math.max(p1.x - p0.x, 1),
-      (canvas.height - 110) / Math.max(p1.y - p0.y, 1)
-    );
-
-    function toXY(lat, lon){
-      var pr = proj(lat, lon);
-      return {
-        x: canvas.width / 2 + (pr.x - cx) * k,
-        y: canvas.height / 2 + (pr.y - cy) * k
-      };
-    }
-
-    var tx0 = Math.floor(p0.x / 256), tx1 = Math.floor(p1.x / 256);
-    var ty0 = Math.floor(p0.y / 256), ty1 = Math.floor(p1.y / 256);
-    var jobs = [];
-
-    function buscarTile(xTile, yTile){
-      var url = "https://tile.openstreetmap.org/" + z + "/" + xTile + "/" + yTile + ".png";
-      return fetch(url, { mode: "cors" })
-        .then(function(r){ return r.ok ? r.blob() : Promise.reject(); })
-        .then(function(b){
-          return new Promise(function(res, rej){
-            var u = URL.createObjectURL(b);
-            var img = new Image();
-            img.onload = function(){ URL.revokeObjectURL(u); res(img); };
-            img.onerror = function(){ URL.revokeObjectURL(u); rej(); };
-            img.src = u;
-          });
+      if (idx === -1) {
+        chamadoVinculadoId = "ch_" + Date.now().toString(36);
+        chamados.push({
+          id: chamadoVinculadoId,
+          ticket: ticket,
+          volanteId: tec ? tec.id : "",
+          volanteNome: nome,
+          baseNome: $("baseOrigem").value.trim(),
+          lojaNome: $("lojaDestino").value.trim(),
+          status: "em_atendimento",
+          aberturaEm: new Date().toLocaleString("pt-BR"),
+          etapas: []
         });
-    }
-
-    for (var tx = tx0; tx <= tx1; tx++) {
-      for (var ty = ty0; ty <= ty1; ty++) {
-        (function(xTile, yTile){
-          jobs.push(
-            buscarTile(xTile, yTile)
-              .then(function(img){
-                var dx = canvas.width / 2 + (xTile * 256 - cx) * k;
-                var dy = canvas.height / 2 + (yTile * 256 - cy) * k;
-                ctx.drawImage(img, dx, dy, 256 * k + 0.8, 256 * k + 0.8);
-              })
-              .catch(function(){})
-          );
-        })(tx, ty);
+        idx = chamados.length - 1;
       }
-    }
 
-    return Promise.all(jobs).then(function(){
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      ctx.strokeStyle = "rgba(255,255,255,0.95)";
-      ctx.lineWidth = 8;
-      ctx.beginPath();
-      trilha.forEach(function(p, i){
-        var xy = toXY(p.latitude, p.longitude);
-        if (i === 0) ctx.moveTo(xy.x, xy.y);
-        else ctx.lineTo(xy.x, xy.y);
+      var ch = chamados[idx];
+      ch.etapas = Array.isArray(ch.etapas) ? ch.etapas : [];
+      if (ch.etapas.length >= ETAPAS.length) {
+        setMsg("Este chamado já teve todas as etapas concluídas.");
+        renderEtapas(ch);
+        return;
+      }
+
+      var etapaAtual = ETAPAS[ch.etapas.length];
+      ch.etapas.push({
+        etapa: etapaAtual,
+        dataHora: new Date().toLocaleString("pt-BR"),
+        lat: geo.coords ? geo.coords.latitude : null,
+        lng: geo.coords ? geo.coords.longitude : null,
+        origemGeo: geo.origem
       });
-      ctx.stroke();
 
-      ctx.strokeStyle = "#dc2626";
-      ctx.lineWidth = 4;
-      ctx.stroke();
+      ch.volanteId = tec ? tec.id : (ch.volanteId || "");
+      ch.volanteNome = ch.volanteNome || nome;
 
-      var caixas = [];
-      eventos.forEach(function(ev, i){
-        if (!ev) return;
-        var cor = coresEtapas[i % coresEtapas.length];
-        var xy = toXY(ev.latitude, ev.longitude);
-
-        ctx.fillStyle = cor;
-        ctx.beginPath();
-        ctx.arc(xy.x, xy.y, 6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 2;
-        ctx.stroke();
-
-        var rotulo = (i + 1) + ". " + ev.etapa;
-        ctx.font = "bold 12px Arial";
-        var wBox = ctx.measureText(rotulo).width + 14;
-        var hBox = 20;
-        var lx = Math.min(Math.max(xy.x + 12, 12), canvas.width - wBox - 12);
-        var ly = Math.min(Math.max(xy.y - 28, 12), canvas.height - hBox - 12);
-
-        var tentativas = 0;
-        while (tentativas < 12 && caixas.some(function(c){
-          return !(lx + wBox < c.x || lx > c.x + c.w || ly + hBox < c.y || ly > c.y + c.h);
-        })) {
-          ly -= 24;
-          if (ly < 12) { ly = 12 + (tentativas % 4) * 24; lx = Math.min(lx + 42, canvas.width - wBox - 12); }
-          tentativas++;
+      if (ch.etapas.length === ETAPAS.length) {
+        ch.status = "concluido";
+        if (tec) {
+          var tIdx = tecs.findIndex(function(t){ return String(t.id) === String(tec.id); });
+          if (tIdx !== -1) { tecs[tIdx].presenca = "online"; gravar(TEC_KEY, tecs); }
         }
-        caixas.push({ x: lx, y: ly, w: wBox, h: hBox });
+      } else {
+        ch.status = "em_atendimento";
+        if (tec) {
+          var tIdx2 = tecs.findIndex(function(t){ return String(t.id) === String(tec.id); });
+          if (tIdx2 !== -1) { tecs[tIdx2].presenca = "em_atendimento"; gravar(TEC_KEY, tecs); }
+        }
+      }
 
-        ctx.strokeStyle = cor;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(xy.x, xy.y);
-        ctx.lineTo(lx, ly + hBox / 2);
-        ctx.stroke();
-
-        ctx.fillStyle = cor;
-        ctx.fillRect(lx, ly, wBox, hBox);
-        ctx.fillStyle = "#ffffff";
-        ctx.fillText(rotulo, lx + 7, ly + 14);
-      });
-
-      return canvas.toDataURL("image/jpeg", 0.8);
+      gravar(CHAMADOS_KEY, chamados);
+      aplicarChamadoNaTela(ch, tec);
+      setMsg(
+        geo.coords
+          ? etapaAtual + " registrada (" + geo.origem + ")."
+          : etapaAtual + " registrada com aviso: Falha ao obter GPS (sem bloqueio)."
+      );
     });
   }
 
-  function exportarCSV(listaCustom){
-    var registros = listaCustom || lerStorage(STORAGE_KEY, []);
-    if (!registros.length) { mostrar("Não há atendimentos guardados."); return; }
-
-    var cab = ["Tecnico","Ticket","Base","Loja","DistanciaKm","Resultado","Observacao","FinalizadoEm"];
-    var linhas = registros.map(function(r){
-      return [r.tecnico, r.ticket, r.base, r.loja, distanciaKm(r.trilha).toFixed(2), r.resultado, r.observacao, r.finalizadoEm];
-    });
-    function esc(v){ return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"'; }
-    var csv = "\uFEFF" + [cab].concat(linhas).map(function(l){ return l.map(esc).join(";"); }).join("\r\n");
-
-    var blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement("a");
-    a.href = url;
-    a.download = "TI_Controle_Historico.csv";
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  function gerarPDF(reg, imgData){
-    if (!window.jspdf || !window.jspdf.jsPDF) return;
-    var doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
-
-    doc.setFillColor(18, 59, 102);
-    doc.rect(0, 0, 210, 24, "F");
-    doc.setTextColor(255, 255, 255);
-    doc.setFontSize(15);
-    doc.text("TI CONTROLE — RELATÓRIO DE ATENDIMENTO", 14, 14);
-    doc.setFontSize(9.5);
-    doc.text("Ticket: " + reg.ticket + "  •  " + (reg.finalizadoEm || ""), 14, 20);
-
-    var y = 32;
-    var cards = [
-      ["Técnico", reg.tecnico || "-"],
-      ["Resultado", reg.resultado || "-"],
-      ["Base de origem", reg.base || "-"],
-      ["Distância total", distanciaKm(reg.trilha).toFixed(2) + " km"],
-      ["Loja de destino", reg.loja || "-"],
-      ["Etapas registradas", String((reg.eventos || []).length) + " de 6"]
-    ];
-    for (var i = 0; i < cards.length; i += 2) {
-      [0, 1].forEach(function(col){
-        var item = cards[i + col];
-        if (!item) return;
-        var x = 14 + col * 93;
-        doc.setFillColor(248, 250, 252);
-        doc.setDrawColor(203, 213, 225);
-        doc.roundedRect(x, y, 89, 14, 2, 2, "FD");
-        doc.setFontSize(8);
-        doc.setTextColor(100, 116, 139);
-        doc.text(item[0].toUpperCase(), x + 3, y + 5);
-        doc.setFontSize(10);
-        doc.setTextColor(30, 41, 59);
-        doc.text(String(item[1]), x + 3, y + 11);
-      });
-      y += 17;
-    }
-
-    if (reg.observacao) {
-      doc.setFillColor(241, 245, 249);
-      doc.roundedRect(14, y, 182, 18, 2, 2, "F");
-      doc.setFontSize(8.5);
-      doc.setTextColor(18, 59, 102);
-      doc.text("OBSERVAÇÃO", 17, y + 5);
-      doc.setFontSize(9.5);
-      doc.setTextColor(30, 41, 59);
-      var obs = doc.splitTextToSize(reg.observacao, 176);
-      doc.text(obs.slice(0, 2), 17, y + 10.5);
-      y += 23;
-    }
-
-    doc.setFontSize(10.5);
-    doc.setTextColor(18, 59, 102);
-    doc.text("Etapas e coordenadas", 14, y);
-    y += 5;
-    doc.setFontSize(8.8);
-    doc.setTextColor(51, 65, 85);
-    (reg.eventos || []).forEach(function(ev, idx){
-      if (!ev) return;
-      var coord = (typeof ev.latitude === "number") ? " [" + ev.latitude.toFixed(5) + ", " + ev.longitude.toFixed(5) + "]" : "";
-      doc.text((idx + 1) + ". " + ev.etapa + " — " + ev.dataHora + coord, 14, y);
-      y += 5.2;
-    });
-
-    y += 3;
-    if (imgData) {
-      if (y + 84 > 255) { doc.addPage(); y = 18; }
-      doc.setDrawColor(203, 213, 225);
-      doc.roundedRect(14, y, 182, 81, 2, 2, "S");
-      doc.addImage(imgData, "JPEG", 15, y + 1, 180, 79, undefined, "FAST");
-      y += 88;
-    }
-
-    if (y + 34 > 282) { doc.addPage(); y = 20; }
-    if (reg.assinaturaDataUrl) {
-      doc.addImage(reg.assinaturaDataUrl, "PNG", 14, y, 68, 20, undefined, "FAST");
-    }
-    doc.setDrawColor(71, 85, 105);
-    doc.line(14, y + 23, 98, y + 23);
-    doc.setFontSize(9);
-    doc.setTextColor(51, 65, 85);
-    doc.text((reg.tecnico || "Técnico") + " — Assinatura", 14, y + 28);
-
-    doc.save("TI_Controle_" + reg.ticket + ".pdf");
-  }
-
-  function finalizar(){
-    if (!viagem || !concluidoEtapas) { mostrar("Conclua as 6 etapas primeiro."); return; }
-    if (!$("resultado").value) { mostrar("Selecione o resultado."); return; }
-
-    pararWatch();
-    var reg = {
-      tecnico: viagem.tecnico,
-      ticket: viagem.ticket,
-      base: viagem.base,
-      loja: viagem.loja,
-      eventos: viagem.eventos,
-      trilha: viagem.trilha,
-      resultado: $("resultado").value,
-      observacao: ($("observacao").value || "").trim(),
-      assinaturaDataUrl: assinou ? $("assinaturaCanvas").toDataURL("image/png") : "",
-      finalizadoEm: new Date().toLocaleString("pt-BR")
-    };
-
-    var lista = lerStorage(STORAGE_KEY, []);
-    lista.push(reg);
-    gravarStorage(STORAGE_KEY, lista);
-
-    exportarCSV(lista);
-    gerarImagemTrajeto(reg).then(function(img){
-      gerarPDF(reg, img);
-    });
-
-    viagem = null;
-    etapaAtual = 0;
-    concluidoEtapas = false;
-    if (polyline) polyline.setLatLngs([]);
-    if (camadaBandeiras) camadaBandeiras.clearLayers();
-    limparAssinatura();
-    $("gpsStats").textContent = "Rastreamento: finalizado.";
-    ["tecnico","ticket","base","loja","resultado","observacao"].forEach(function(id){ $(id).value = ""; });
-    if ($("tecnicoCadastro")) $("tecnicoCadastro").value = "";
-    if ($("vinculoInfo")) $("vinculoInfo").textContent = "";
-    atualizarHistorico();
-    atualizarTela();
-    mostrar("Atendimento guardado, CSV e PDF gerados.");
-  }
-
-  function atualizarHistorico(){
-    var lista = lerStorage(STORAGE_KEY, []);
-    $("historico").textContent = lista.length ? lista.length + " atendimento(s) guardado(s) neste dispositivo." : "Nenhum atendimento guardado neste dispositivo.";
-  }
-
-  ["tecnico","ticket","base","loja"].forEach(function(id){
-    $(id).addEventListener("input", atualizarTela);
+  $("atalhoTecnico").addEventListener("change", aoSelecionarTecnico);
+  $("nomeTecnico").addEventListener("change", function(){
+    var tecs = ler(TEC_KEY);
+    var tec = tecs.find(function(t){ return norm(t.nome) === norm($("nomeTecnico").value); }) || null;
+    if (tec) $("atalhoTecnico").value = tec.id;
+    aplicarChamadoNaTela(buscarChamadoAtivo(tec, $("nomeTecnico").value), tec);
   });
-  $("action").addEventListener("click", registrarEtapa);
-  $("btnLimparAss").addEventListener("click", limparAssinatura);
-  $("btnFinalizar").addEventListener("click", finalizar);
-  $("btnCSV").addEventListener("click", function(){ exportarCSV(); });
+  $("btnEtapa").addEventListener("click", registrarProximaEtapa);
+  $("btnLimparEstado").addEventListener("click", function(){
+    chamadoVinculadoId = null;
+    $("atalhoTecnico").value = "";
+    $("nomeTecnico").value = "";
+    $("numeroChamado").value = "";
+    $("baseOrigem").value = "";
+    $("lojaDestino").value = "";
+    $("infoCadastro").textContent = "";
+    setMsg("");
+    aplicarChamadoNaTela(null, null);
+  });
 
-  try { initCadastrosAtalho(); } catch (e) {}
-  try { initAssinatura(); } catch (e) {}
-  try { initMapa(); } catch (e) {}
-  try { atualizarHistorico(); } catch (e) {}
-  atualizarTela();
+  popularTecnicos();
+  var sessao = lerSessao();
+  if (sessao && sessao.role === "volante" && (sessao.usuario || sessao.nome)) {
+    var tecsInit = ler(TEC_KEY);
+    var match = tecsInit.find(function(t){
+      return norm(t.nome) === norm(sessao.nome) || norm(t.nome) === norm(sessao.usuario);
+    });
+    if (match) {
+      $("atalhoTecnico").value = match.id;
+      aoSelecionarTecnico();
+    } else {
+      $("nomeTecnico").value = sessao.nome || sessao.usuario;
+      aplicarChamadoNaTela(buscarChamadoAtivo(null, $("nomeTecnico").value), null);
+    }
+  } else {
+    renderEtapas(null);
+  }
 })();
 </script>
 </body>
