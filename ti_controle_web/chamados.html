@@ -107,35 +107,42 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
     return nome.indexOf("(folga)") !== -1 || nome.indexOf("folga") !== -1;
   }
 
-  function mesmoTecnico(chamado, tec){
+  function resolverTecnicoDoChamado(chamado, tecs){
+    if (!chamado) return null;
+    if (chamado.volanteId) {
+      var porId = tecs.find(function(t){ return String(t.id) === String(chamado.volanteId); });
+      if (porId) return porId;
+    }
+    if (chamado.volanteNome) {
+      return tecs.find(function(t){ return norm(t.nome) === norm(chamado.volanteNome); }) || null;
+    }
+    return null;
+  }
+
+  function mesmoTecnico(chamado, tec, tecs){
     if (!tec || !chamado) return false;
+    var resolvido = resolverTecnicoDoChamado(chamado, tecs || ler(TEC_KEY));
+    if (resolvido) return String(resolvido.id) === String(tec.id);
     if (chamado.volanteId && tec.id && String(chamado.volanteId) === String(tec.id)) return true;
     var nomeTec = norm(tec.nome);
     var nomeChamado = norm(chamado.volanteNome);
     return !!(nomeTec && nomeChamado && nomeTec === nomeChamado);
   }
 
-  function buscarChamadoAtivoDoTecnico(tec, ignorarChamadoId, chamados){
+  function buscarChamadoAtivoDoTecnico(tec, ignorarChamadoId, chamados, tecs){
     if (!tec) return null;
+    var listaTec = tecs || ler(TEC_KEY);
     return chamados.find(function(c){
       if (ignorarChamadoId && String(c.id) === String(ignorarChamadoId)) return false;
       if (STATUS_ATIVOS.indexOf(c.status) === -1) return false;
-      return mesmoTecnico(c, tec);
+      return mesmoTecnico(c, tec, listaTec);
     }) || null;
   }
 
-  function resolverTecnicoDoChamado(chamado, tecs){
-    if (!chamado) return null;
-    return tecs.find(function(t){
-      if (chamado.volanteId && String(t.id) === String(chamado.volanteId)) return true;
-      return !!(chamado.volanteNome && norm(t.nome) === norm(chamado.volanteNome));
-    }) || null;
-  }
-
-  function obterPresencaRealTecnico(tec, chamados){
+  function obterPresencaRealTecnico(tec, chamados, tecs){
     if (!tec) return "offline";
     if (tecnicoEstaDeFolga(tec)) return "folga";
-    var ativo = buscarChamadoAtivoDoTecnico(tec, null, chamados);
+    var ativo = buscarChamadoAtivoDoTecnico(tec, null, chamados, tecs);
     if (ativo) {
       return ativo.status === "em_atendimento" ? "em_atendimento" : "despachado";
     }
@@ -147,7 +154,9 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
     var tecs = ler(TEC_KEY);
     var idx = tecs.findIndex(function(t){ return String(t.id) === String(tec.id) || norm(t.nome) === norm(tec.nome); });
     if (idx === -1) return;
-    tecs[idx].presenca = obterPresencaRealTecnico(tecs[idx], chamados);
+    var ativo = buscarChamadoAtivoDoTecnico(tecs[idx], null, chamados, tecs);
+    tecs[idx].presenca = obterPresencaRealTecnico(tecs[idx], chamados, tecs);
+    tecs[idx].chamadoAtivoId = ativo ? ativo.id : null;
     gravar(TEC_KEY, tecs);
   }
 
@@ -174,14 +183,14 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
 
     $("listaChamados").innerHTML = filtrados.map(function(c){
       var tecAtual = resolverTecnicoDoChamado(c, tecs);
-      var presencaAtual = tecAtual ? obterPresencaRealTecnico(tecAtual, chamados) : "offline";
+      var presencaAtual = tecAtual ? obterPresencaRealTecnico(tecAtual, chamados, tecs) : "offline";
       var nomeExibido = (tecAtual && tecAtual.nome) || c.volanteNome || "Não atribuído";
 
       var optionsTec = '<option value="">Sem volante atribuído</option>' + tecs.map(function(t){
         var sel = tecAtual && String(t.id) === String(tecAtual.id) ? " selected" : "";
         var emFolga = tecnicoEstaDeFolga(t);
-        var ocupado = buscarChamadoAtivoDoTecnico(t, c.id, chamados);
-        var presReal = obterPresencaRealTecnico(t, chamados);
+        var ocupado = buscarChamadoAtivoDoTecnico(t, c.id, chamados, tecs);
+        var presReal = obterPresencaRealTecnico(t, chamados, tecs);
         var sufixo = emFolga
           ? " [FOLGA - BLOQUEADO]"
           : (ocupado ? " [OCUPADO: #" + (ocupado.ticket || ocupado.id) + "]" : "");
@@ -254,7 +263,7 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
         return;
       }
 
-      var conflito = buscarChamadoAtivoDoTecnico(tec, id, chamados);
+      var conflito = buscarChamadoAtivoDoTecnico(tec, id, chamados, tecs);
       if (conflito) {
         setMsg(
           "Bloqueado: " + tec.nome + " já possui o chamado ativo #" + (conflito.ticket || conflito.id) +
@@ -286,7 +295,7 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
           render();
           return;
         }
-        var conflitoStatus = buscarChamadoAtivoDoTecnico(tecAtual, id, chamados);
+        var conflitoStatus = buscarChamadoAtivoDoTecnico(tecAtual, id, chamados, tecs);
         if (conflitoStatus) {
           setMsg(
             "Bloqueado: " + tecAtual.nome + " já tem outro chamado ativo (#" + (conflitoStatus.ticket || conflitoStatus.id) + ").",
@@ -294,38 +303,3 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
           );
           render();
           return;
-        }
-      }
-      chamados[idx].status = novoStatus;
-      gravar(CHAMADOS_KEY, chamados);
-      sincronizarPresencaTecnico(tecAtual, chamados);
-      setMsg("Status do ticket #" + (chamados[idx].ticket || id) + " atualizado para " + novoStatus + ".");
-      render();
-    }
-  });
-
-  $("btnExportarCsv").addEventListener("click", function(){
-    var chamados = ler(CHAMADOS_KEY);
-    var linhas = [["ticket","status","loja","base","setor","volante","abertura"]];
-    chamados.forEach(function(c){
-      linhas.push([c.ticket||"",c.status||"",c.lojaNome||"",c.baseNome||"",c.setor||"",c.volanteNome||"",c.aberturaEm||""]);
-    });
-    var csv = "\uFEFF" + linhas.map(function(r){
-      return r.map(function(v){ return '"' + String(v).replace(/"/g,'""') + '"'; }).join(";");
-    }).join("\n");
-    var blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement("a");
-    a.href = url;
-    a.download = "chamados_ti_controle.csv";
-    a.click();
-    URL.revokeObjectURL(url);
-  });
-
-  $("filtroStatus").addEventListener("change", render);
-  $("filtroBusca").addEventListener("input", render);
-  render();
-})();
-</script>
-</body>
-</html>
