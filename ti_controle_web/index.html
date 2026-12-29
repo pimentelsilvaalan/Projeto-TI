@@ -709,9 +709,10 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
         e.lat != null ? e.lat : "", e.lng != null ? e.lng : "", e.origemGeo || ""
       ]);
     });
-    var csv = "\uFEFF" + linhas.map(function(r){
+    var csv = "﻿" + linhas.map(function(r){
       return r.map(function(v){ return '"' + String(v).replace(/"/g, '""') + '"'; }).join(";");
-    }).join("\n");
+    }).join("
+");
     var blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     var url = URL.createObjectURL(blob);
     var a = document.createElement("a");
@@ -873,4 +874,190 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
       'h3{color:#123b66;margin:6px 0 4px;font-size:12px}' +
       'table{width:100%;border-collapse:collapse;border:1px solid #cbd5e1;font-size:10px;margin-top:6px}' +
       'th,td{padding:3.5px 6px;border-bottom:1px solid #e2e8f0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
-      'th{background:#e2e8f0;color
+      'th{background:#e2e8f0;color:#0f172a}' +
+      '.ass{border:1px solid #94a3b8;border-radius:7px;padding:6px;margin-top:6px;background:#fff;text-align:center}' +
+      '.ass img{max-height:70px;max-width:100%}' +
+      '</style></head><body><div class="page">' +
+      '<div class="hdr"><div><h2>Comprovante de Atendimento — TI Controle</h2><p>Ticket #' + esc(ch.ticket || ch.id) + ' • Ciclo ' + meta.ciclo + '/' + MAX_CICLOS + ' • Situação: ' + esc((fech.situacao || ch.status || "").toUpperCase()) + '</p></div><div style="text-align:right;font-size:10px">' + esc(fech.dataHora || new Date().toLocaleString("pt-BR")) + '</div></div>' +
+      '<div class="grid">' +
+        '<div class="box"><strong>Técnico:</strong> ' + esc(ch.volanteNome || "-") + '<br><strong>Base:</strong> ' + esc(ch.baseNome || "-") + '<br><strong>Loja:</strong> ' + esc(ch.lojaNome || "-") + '</div>' +
+        '<div class="box"><strong>Assinado por:</strong> ' + esc(fech.assinadoPor || "-") + '<br><strong>Encerrado em:</strong> ' + esc(fech.dataHora || "-") + '<br><strong>Observação:</strong> ' + esc(fech.observacao || "-") + '</div>' +
+      '</div>' +
+      '<h3>Mapa de deslocamento</h3>' + construirRotaSvg(etapas) +
+      '<h3>Etapas registradas</h3>' +
+      '<table><thead><tr><th>#</th><th>Etapa</th><th>Data/Hora</th><th>Coordenadas</th><th>Origem</th></tr></thead><tbody>' + linhasEtapas + '</tbody></table>' +
+      '<div class="ass">' + (fech.assinaturaDataUrl ? '<img src="' + fech.assinaturaDataUrl + '" alt="Assinatura">' : 'Sem assinatura') + '</div>' +
+      '</div><script>window.onload=function(){setTimeout(function(){window.print();},200);};<\/script></body></html>'
+    );
+    win.document.close();
+  }
+
+  function configurarAssinatura(){
+    var canvas = $("canvasAssinatura");
+    if (!canvas) return;
+    var ctx = canvas.getContext("2d");
+    var desenhando = false;
+
+    function pos(e){
+      var r = canvas.getBoundingClientRect();
+      var src = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]) || e;
+      return {
+        x: (src.clientX - r.left) * (canvas.width / r.width),
+        y: (src.clientY - r.top) * (canvas.height / r.height)
+      };
+    }
+
+    function iniciar(e){
+      e.preventDefault();
+      desenhando = true;
+      var p = pos(e);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = "round";
+      ctx.strokeStyle = "#0f172a";
+    }
+
+    function mover(e){
+      if (!desenhando) return;
+      e.preventDefault();
+      var p = pos(e);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      assinaturaTemTraco = true;
+    }
+
+    function parar(){ desenhando = false; }
+
+    canvas.addEventListener("mousedown", iniciar);
+    canvas.addEventListener("mousemove", mover);
+    window.addEventListener("mouseup", parar);
+    canvas.addEventListener("touchstart", iniciar, { passive: false });
+    canvas.addEventListener("touchmove", mover, { passive: false });
+    window.addEventListener("touchend", parar);
+
+    $("btnLimparAssinatura").addEventListener("click", function(){
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      assinaturaTemTraco = false;
+    });
+  }
+
+  function confirmarEncerramento(){
+    var msg = $("msgFechamento");
+    var situacao = $("situacaoChamado").value;
+    var resp = $("responsavelAssinatura").value.trim();
+    var obs = $("obsEncerramento").value.trim();
+    if (!situacao) { msg.textContent = "Selecione se o chamado foi solucionado ou pendente."; msg.className = "msg err"; return; }
+    if (!resp) { msg.textContent = "Informe o nome de quem assina/valida."; msg.className = "msg err"; return; }
+    if (!obs) { msg.textContent = "Preencha a observação final do atendimento."; msg.className = "msg err"; return; }
+    if (!assinaturaTemTraco) { msg.textContent = "Desenhe a assinatura antes de encerrar."; msg.className = "msg err"; return; }
+
+    var chamados = ler(CHAMADOS_KEY);
+    var idx = chamados.findIndex(function(c){ return c && String(c.id) === String(chamadoVinculadoId); });
+    if (idx === -1) { msg.textContent = "Chamado não encontrado."; msg.className = "msg err"; return; }
+
+    var canvas = $("canvasAssinatura");
+    var ch = chamados[idx];
+    var meta = obterCicloMeta(ch);
+    ch.status = situacao === "solucionado" ? "concluido" : "pendente";
+    ch.reaberto = false;
+    ch.encerradoEm = new Date().toLocaleString("pt-BR");
+    ch.fechamento = {
+      situacao: situacao,
+      cicloEncerrado: meta.ciclo,
+      assinadoPor: resp,
+      observacao: obs,
+      dataHora: ch.encerradoEm,
+      assinaturaDataUrl: canvas.toDataURL("image/png")
+    };
+    gravar(CHAMADOS_KEY, chamados);
+
+    if (ch.volanteId) {
+      var tecs = ler(TEC_KEY);
+      var tIdx = tecs.findIndex(function(t){ return String(t.id) === String(ch.volanteId); });
+      if (tIdx !== -1) {
+        tecs[tIdx].presenca = "online";
+        tecs[tIdx].chamadoAtivoId = "";
+        gravar(TEC_KEY, tecs);
+      }
+    }
+
+    ultimoChamadoEncerrado = ch;
+    msg.textContent = "";
+    $("painelFechamento").style.display = "none";
+    $("painelPosEncerramento").style.display = "block";
+    $("resumoFinal").innerHTML =
+      "<strong>Chamado encerrado com sucesso!</strong><br>" +
+      "Ticket #" + esc(ch.ticket || ch.id) + " • Ciclo " + meta.ciclo + "/" + MAX_CICLOS + " • Situação: <strong>" + esc(situacao.toUpperCase()) + "</strong><br>" +
+      "Validado por: " + esc(resp) + " • Data/Hora: " + esc(ch.encerradoEm);
+
+    renderEtapas(ch, false);
+    renderMapa(ch);
+  }
+
+  function limparSelecaoLocal(){
+    chamadoVinculadoId = null;
+    ultimoChamadoEncerrado = null;
+    $("atalhoTecnico").value = "";
+    $("nomeTecnico").value = "";
+    $("numeroChamado").value = "";
+    $("baseOrigem").value = "";
+    $("lojaDestino").value = "";
+    $("infoCadastro").textContent = "";
+    $("alertaChamado").style.display = "none";
+    $("painelFechamento").style.display = "none";
+    $("painelPosEncerramento").style.display = "none";
+    $("situacaoChamado").value = "";
+    $("responsavelAssinatura").value = "";
+    $("obsEncerramento").value = "";
+    var canvas = $("canvasAssinatura");
+    if (canvas) canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+    assinaturaTemTraco = false;
+    bloquearCamposIdentificacao(false);
+    setMsg("");
+    renderEtapas(null, false);
+    renderMapa(null);
+  }
+
+  function iniciar(){
+    popularTecnicos();
+    configurarAssinatura();
+    renderEtapas(null, false);
+    renderMapa(null);
+
+    var sessao = lerSessao();
+    if (sessao && sessao.role === "volante") {
+      var nomeSessao = String(sessao.nome || sessao.usuario || "").trim();
+      var tecs = obterListaTecnicosComFallback();
+      var match = tecs.find(function(t){ return norm(t.nome) === norm(nomeSessao); });
+      if (match) {
+        $("atalhoTecnico").value = match.id;
+        aoSelecionarTecnico();
+      } else if (nomeSessao) {
+        $("nomeTecnico").value = nomeSessao;
+      }
+    }
+
+    $("atalhoTecnico").addEventListener("change", aoSelecionarTecnico);
+    $("btnEtapa").addEventListener("click", registrarProximaEtapa);
+    $("btnLimparEstado").addEventListener("click", limparSelecaoLocal);
+    $("btnConfirmarEncerramento").addEventListener("click", confirmarEncerramento);
+    $("btnBaixarCsv").addEventListener("click", function(){ if (ultimoChamadoEncerrado) exportarChamadoCsv(ultimoChamadoEncerrado); });
+    $("btnGerarPdf").addEventListener("click", function(){ if (ultimoChamadoEncerrado) imprimirChamadoPdf(ultimoChamadoEncerrado); });
+    $("btnIrHistorico").addEventListener("click", function(){ window.location.href = "./historico.html"; });
+    $("btnNovoAtendimento").addEventListener("click", limparSelecaoLocal);
+
+    window.addEventListener("storage", function(ev){
+      if (ev.key === TEC_KEY || ev.key === CHAMADOS_KEY) {
+        popularTecnicos($("atalhoTecnico").value);
+        if ($("atalhoTecnico").value) aoSelecionarTecnico();
+      }
+    });
+  }
+
+  iniciar();
+})();
+</script>
+<script src="./volante-boot.js?v=5"></script>
+</body>
+</html>
