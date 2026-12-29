@@ -74,6 +74,7 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
 .dot-c1{width:10px;height:10px;border-radius:50%;background:#123b66;display:inline-block}
 .dot-c2{width:10px;height:10px;border-radius:50%;background:#0f766e;display:inline-block}
 .dot-dest{width:10px;height:10px;border-radius:50%;background:#b45309;display:inline-block}
+.evento-pin-wrap{background:transparent;border:0}
 </style>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
@@ -285,23 +286,38 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
 
     var pontos = montarPontosMapa(c, lojaNome);
     var coordsLinha = [];
+    var contagemCoord = {};
 
-    pontos.forEach(function(p){
+    pontos.forEach(function(p, idx){
+      var chave = p.lat.toFixed(5) + "," + p.lng.toFixed(5);
+      var occ = contagemCoord[chave] || 0;
+      contagemCoord[chave] = occ + 1;
+
+      var latPlot = p.lat;
+      var lngPlot = p.lng;
+      if (occ > 0) {
+        var angulo = (occ * 2.39996); // golden angle spread
+        var raio = 0.00045 * Math.sqrt(occ);
+        latPlot = p.lat + Math.sin(angulo) * raio;
+        lngPlot = p.lng + Math.cos(angulo) * raio;
+      }
+
       var cor = p.ciclo >= 2 ? "#0f766e" : "#123b66";
-      var marker = L.circleMarker([p.lat, p.lng], {
-        radius: 8,
-        color: "#ffffff",
-        weight: 2,
-        fillColor: cor,
-        fillOpacity: 0.95
-      }).addTo(mapaCamadas);
+      var icone = L.divIcon({
+        className: "evento-pin-wrap",
+        html: '<div style="width:24px;height:24px;border-radius:50%;background:' + cor + ';color:#fff;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:bold;font-family:Arial,sans-serif">' + (idx + 1) + '</div>',
+        iconSize: [24, 24],
+        iconAnchor: [12, 12]
+      });
+
+      var marker = L.marker([latPlot, lngPlot], { icon: icone }).addTo(mapaCamadas);
       marker.bindPopup(
-        "<strong>#" + p.ordem + " • " + esc(p.local) + "</strong><br>" +
+        "<strong>Evento " + (idx + 1) + " • " + esc(p.local) + "</strong><br>" +
         "Ciclo " + p.ciclo + "/2 • " + esc(p.tipo) + "<br>" +
         "Volante: " + esc(p.volante) + "<br>" +
         esc(p.dataHora) + (p.aproximado ? "<br><em>Referência de bairro/cadastro (sem GPS exato)</em>" : "")
       );
-      coordsLinha.push([p.lat, p.lng]);
+      coordsLinha.push([latPlot, lngPlot]);
     });
 
     var destCoord = resolverCoordenadas(lojaNome, c, false);
@@ -319,7 +335,7 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     if (mapaTicketAtual !== String(c.id)) {
       mapaTicketAtual = String(c.id);
       if (coordsLinha.length >= 2) {
-        mapaInstancia.fitBounds(L.latLngBounds(coordsLinha).pad(0.35), { maxZoom: 16 });
+        mapaInstancia.fitBounds(L.latLngBounds(coordsLinha).pad(0.45), { maxZoom: 16 });
       } else if (coordsLinha.length === 1) {
         mapaInstancia.setView(coordsLinha[0], 15);
       } else {
