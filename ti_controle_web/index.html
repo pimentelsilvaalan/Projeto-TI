@@ -539,6 +539,22 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     return c.toDataURL("image/png");
   }
 
+  function limparTelaParaProximoChamado(mensagemFinal){
+    var tecAtualId = $("atalhoTec") ? String($("atalhoTec").value || "") : "";
+    etapas = [];
+    $("ticketNum").value = "";
+    $("baseNome").value = "";
+    $("lojaNome").value = "";
+    $("situacaoEnc").value = "SOLUCIONADO";
+    $("atendenteNome").value = "";
+    $("obsEnc").value = "";
+    if (ctx && sig) ctx.clearRect(0, 0, sig.width, sig.height);
+    renderLista();
+    renderMapa();
+    carregarAtalhosEVincular(tecAtualId);
+    if (mensagemFinal) $("msg").textContent = mensagemFinal;
+  }
+
   $("btnEncerrarChamado").addEventListener("click", function(){
     var sit = $("situacaoEnc").value || "SOLUCIONADO";
     var atendente = ($("atendenteNome").value || "").trim();
@@ -547,6 +563,7 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
       $("msg").textContent = "Informe o nome do atendente / responsável para encerrar.";
       return;
     }
+    var salvou = false;
     try {
       var arr = JSON.parse(localStorage.getItem(CHAMADOS_KEY) || "[]");
       var ticket = ($("ticketNum").value || "").trim();
@@ -569,21 +586,35 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
             origem: e.origem
           };
         });
+        var cicloEnc = entradasAtuais.some(function(x){ return x.ciclo === 2; }) ? 2 : 1;
+        var jaTeveEncerramento = Boolean(arr[idx].encerradoEm || arr[idx].validadoPor);
         arr[idx].entradas = entradasAtuais;
         arr[idx].etapas = entradasAtuais;
+        arr[idx].ciclo = cicloEnc;
         arr[idx].status = "concluido";
         arr[idx].situacaoFinal = sit;
         arr[idx].validadoPor = atendente;
         arr[idx].obsEncerramento = obs;
         arr[idx].assinaturaDataUrl = sig.toDataURL("image/png");
         arr[idx].encerradoEm = new Date().toLocaleString("pt-BR");
-        if (etapas.length >= 12 || Number(arr[idx].ciclo || 1) >= 2){
+        arr[idx].etapasCount = entradasAtuais.length;
+        arr[idx].eventosCount = entradasAtuais.length;
+        if (entradasAtuais.length >= 12 || cicloEnc >= 2 || jaTeveEncerramento){
           arr[idx].encerradoDefinitivo = true;
+          arr[idx].travado = true;
+          arr[idx].finalizado = true;
         }
+        arr[idx].volanteId = "";
+        arr[idx].volanteNome = "";
         localStorage.setItem(CHAMADOS_KEY, JSON.stringify(arr));
+        salvou = true;
       }
     } catch(e){}
-    $("msg").textContent = "Chamado encerrado como " + sit + " por " + atendente + ".";
+
+    var msgFinal = salvou
+      ? ("Chamado encerrado como " + sit + " por " + atendente + ". Tela liberada para novos chamados.")
+      : ("Chamado finalizado como " + sit + " por " + atendente + ".");
+    limparTelaParaProximoChamado(msgFinal);
   });
 
   $("btnGerarPdf").addEventListener("click", function(){
@@ -734,7 +765,7 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
         c.encerradoDefinitivo ||
         c.travado ||
         c.finalizado ||
-        (c.status === "concluido" && (Number(c.ciclo || 1) >= 2 || Number(c.reaberturasUsadas || 0) >= 1 || qtdEventos >= 12))
+        (c.status === "concluido" && (Number(c.ciclo || 1) >= 2 || Number(c.reaberturasUsadas || 0) >= 1 || qtdEventos >= 12 || Boolean(c.encerradoEm)))
       );
     }
 
