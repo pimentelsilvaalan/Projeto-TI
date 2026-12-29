@@ -858,7 +858,7 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
 
     chamados.forEach(function(c){
       if (c.status === "concluido") return;
-      if (c.volanteId) return;
+      if (c.volanteId || c.manualSemVolante) return;
       var elegivel = tecs.find(function(t){
         return tecnicoAtivoParaFilaCh(t) &&
           !ocupados[String(t.id)] &&
@@ -884,10 +884,7 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     var tecs = ler(TEC_KEY);
     var bases = ler(BASES_KEY);
     var lojas = ler(LOJAS_KEY);
-    if (autoDespacharChamadosElegiveis(chamados, tecs, lojas)) {
-      gravar(CHAMADOS_KEY, chamados);
-      gravar(TEC_KEY, tecs);
-    }
+    // Auto-despacho removido do render() para não sobrescrever remoções manuais do admin
 
     var st = $("filtroStatus").value;
     var q = String($("busca").value || "").trim().toLowerCase();
@@ -1115,9 +1112,14 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
       } else {
         c.volanteId = "";
         c.volanteNome = "";
-        registrarEntrada(c, "remocao_volante", "Volante removido", "Sem volante", c.localAtual || c.lojaNome || "-");
+        c.manualSemVolante = true;
+        c.status = "aberto";
+        registrarEntrada(c, "remocao_volante", "Volante removido pelo administrador", "Sem volante", c.localAtual || c.lojaNome || "-");
       }
-      if (c.status === "aberto" && tec) c.status = "despachado";
+      if (tec) {
+        c.manualSemVolante = false;
+        if (c.status === "aberto") c.status = "despachado";
+      }
     }
 
     if (statusId) {
