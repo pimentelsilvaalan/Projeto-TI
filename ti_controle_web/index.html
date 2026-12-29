@@ -559,6 +559,73 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
   function lerJson(chave, padrao){
     try { return JSON.parse(localStorage.getItem(chave) || JSON.stringify(padrao)); } catch(e){ return padrao; }
   }
+  function normalizarLoja(s){
+    return String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+  }
+
+  function obterLojasDoTecnico(tec, lojas, bases){
+    if (!tec) return [];
+    var ids = [];
+    var nomes = [];
+    function addId(v){ if (v !== undefined && v !== null && String(v).trim() !== "") ids.push(String(v).trim()); }
+    function addNome(v){ var n = normalizarLoja(v); if (n) nomes.push(n); }
+
+    if (Array.isArray(tec.lojasIds)) tec.lojasIds.forEach(addId);
+    if (Array.isArray(tec.lojaIds)) tec.lojaIds.forEach(addId);
+    if (Array.isArray(tec.lojas)) {
+      tec.lojas.forEach(function(item){
+        if (typeof item === "string" || typeof item === "number") {
+          addId(item); addNome(item);
+        } else if (item && typeof item === "object") {
+          addId(item.id || item.lojaId);
+          addNome(item.nome || item.lojaNome);
+        }
+      });
+    }
+    addId(tec.lojaId);
+    addNome(tec.lojaNome || tec.loja);
+
+    if (Array.isArray(tec.basesIds)) {
+      tec.basesIds.forEach(function(bId){
+        (lojas || []).forEach(function(l){
+          if (String(l.baseId) === String(bId)) addId(l.id);
+        });
+      });
+    }
+    if (tec.baseId) {
+      (lojas || []).forEach(function(l){
+        if (String(l.baseId) === String(tec.baseId)) addId(l.id);
+      });
+    }
+
+    (lojas || []).forEach(function(l){
+      var lid = String(l.id || "");
+      var lname = normalizarLoja(l.nome);
+      if (ids.indexOf(lid) !== -1 && lname) nomes.push(lname);
+      if (nomes.indexOf(lname) !== -1 && lid) ids.push(lid);
+    });
+
+    return { ids: ids, nomes: nomes };
+  }
+
+  function tecnicoPodeAtenderChamado(tec, chamado, lojas, bases){
+    if (!tec || !chamado) return false;
+    var eleg = obterLojasDoTecnico(tec, lojas, bases);
+    var cLojaId = String(chamado.lojaId || "").trim();
+    var lojaObj = (lojas || []).find(function(l){ return String(l.id) === cLojaId; });
+    var cLojaNome = normalizarLoja((lojaObj && lojaObj.nome) || chamado.lojaNome || chamado.loja || "");
+
+    // Se o técnico não tem nenhuma loja cadastrada, bloqueia por segurança
+    if (!eleg.ids.length && !eleg.nomes.length) return false;
+
+    if (cLojaId && eleg.ids.indexOf(cLojaId) !== -1) return true;
+    if (cLojaNome && eleg.nomes.some(function(n){
+      return n === cLojaNome || n.indexOf(cLojaNome) !== -1 || cLojaNome.indexOf(n) !== -1;
+    })) return true;
+
+    return false;
+  }
+
 
   function carregarAtalhosEVincular(forcarTecId){
     var tecs = lerJson("ti_controle_tecnicos_v4", []);
@@ -598,12 +665,51 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
 
     var tec = tecs.find(function(t){ return String(t.id) === String(atualId); }) || null;
     var chamadoTec = null;
+    var bloqueadoPorLoja = false;
+
     if (tec) {
-      chamadoTec = abertos.find(function(c){ return String(c.volanteId) === String(tec.id) && c.status !== "concluido"; }) ||
-                   abertos.find(function(c){ return String(c.volanteId) === String(tec.id); }) ||
-                   abertos.find(function(c){ return !c.volanteId && c.status !== "concluido"; }) ||
-                   abertos.find(function(c){ return !c.volanteId; }) ||
-                   null;
+      // 1) Prioriza chamado já atribuído ao volante E compatível com as lojas dele
+      chamadoTec = abertos.find(function(c){
+        return String(c.volanteId) === String(tec.id) && c.status !== "concluido" && tecnicoPodeAtenderChamado(tec, c, lojas, bases);
+      }) || abertos.find(function(c){
+        return String(c.volanteId) === String(tec.id) && tecnicoPodeAtenderChamado(tec, c, lojas, bases);
+      }) || null;
+
+      // 2) Se não houver chamado já atribuído a ele, puxa automaticamente o primeiro chamado aberto SEM volante que seja da loja dele
+      if (!chamadoTec) {
+        chamadoTec = abertos.find(function(c){
+          return !c.volanteId && c.status !== "concluido" && tecnicoPodeAtenderChamado(tec, c, lojas, bases);
+        }) || abertos.find(function(c){
+          return !c.volanteId && tecnicoPodeAtenderChamado(tec, c, lojas, bases);
+        }) || null;
+
+        // Auto-vincula no localStorage apenas se o chamado for elegível para o volante
+        if (chamadoTec) {
+          try {
+            var idxOrig = chamados.findIndex(function(x){ return String(x.id || x.ticket) === String(chamadoTec.id || chamadoTec.ticket); });
+            if (idxOrig !== -1 && !chamados[idxOrig].volanteId) {
+              chamados[idxOrig].volanteId = tec.id;
+              chamados[idxOrig].volanteNome = tec.nome;
+              chamados[idxOrig].status = chamados[idxOrig].status === "aberto" ? "despachado" : chamados[idxOrig].status;
+              chamados[idxOrig].entradas = Array.isArray(chamados[idxOrig].entradas) ? chamados[idxOrig].entradas : [];
+              chamados[idxOrig].entradas.push({
+                tipo: "atribuicao_volante",
+                volante: tec.nome,
+                volanteId: tec.id,
+                local: chamadoTec.lojaNome || "",
+                dataHora: new Date().toLocaleString("pt-BR"),
+                origem: "auto_vinculo_loja"
+              });
+              localStorage.setItem(CHAMADOS_KEY, JSON.stringify(chamados));
+              chamadoTec = chamados[idxOrig];
+            }
+          } catch(e){}
+        }
+      }
+
+      if (!chamadoTec) {
+        bloqueadoPorLoja = true;
+      }
     } else {
       chamadoTec = ativo;
     }
@@ -621,6 +727,20 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
 
     if (tec) $("tecnicoNome").value = tec.nome || "";
     else if (!bloquearCampos) $("tecnicoNome").value = "";
+
+    var btnReg = $("btnRegistrarEtapa");
+    var btnEnc = $("btnEncerrarChamado");
+    var semChamadoElegivel = Boolean(tec && !chamadoTec);
+    if (btnReg) {
+      btnReg.disabled = semChamadoElegivel;
+      btnReg.style.opacity = semChamadoElegivel ? "0.5" : "1";
+      btnReg.style.cursor = semChamadoElegivel ? "not-allowed" : "pointer";
+    }
+    if (btnEnc) {
+      btnEnc.disabled = semChamadoElegivel;
+      btnEnc.style.opacity = semChamadoElegivel ? "0.5" : "1";
+      btnEnc.style.cursor = semChamadoElegivel ? "not-allowed" : "pointer";
+    }
 
     // Limpa/carrega os campos de encerramento e assinatura de acordo com o chamado vinculado
     function aplicarDadosEncerramento(ch){
@@ -696,7 +816,14 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
       $("baseNome").value = "";
       $("lojaNome").value = "";
       aplicarDadosEncerramento(null);
-      $("bannerChamado").textContent = "Nenhum chamado em aberto (todos os chamados de 12 etapas já foram finalizados).";
+      if (tec && bloqueadoPorLoja) {
+        var elegTec = obterLojasDoTecnico(tec, lojas, bases);
+        var lojasTxt = (elegTec.nomes && elegTec.nomes.length) ? elegTec.nomes.join(", ") : "nenhuma loja cadastrada";
+        $("bannerChamado").textContent =
+          "Bloqueado: " + (tec.nome || "Volante") + " não possui chamado em aberto para sua(s) loja(s) cadastrada(s) (" + lojasTxt + ").";
+      } else {
+        $("bannerChamado").textContent = "Nenhum chamado em aberto (todos os chamados de 12 etapas já foram finalizados).";
+      }
     }
 
     renderLista();
