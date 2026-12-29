@@ -236,46 +236,59 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     if (!mapa) initMapa();
     camada.clearLayers();
     var ref = coordReferencia();
+    var grupos = {};
+    var ordemGrupos = [];
     var coords = [];
-    var contagem = {};
+    var lojaAtual = ($("lojaNome").value || "").toLowerCase();
 
     etapas.forEach(function(e, i){
-      var lojaAtual = ($("lojaNome").value || "").toLowerCase();
       var coordConflita = (typeof e.lat === "number" && typeof e.lng === "number" &&
         lojaAtual.indexOf("copacabana") === -1 && e.lat > -23.05);
       var lat = (typeof e.lat === "number" && !coordConflita) ? e.lat : ref[0];
       var lng = (typeof e.lng === "number" && !coordConflita) ? e.lng : ref[1];
-      var key = lat.toFixed(5) + "," + lng.toFixed(5);
-      var occ = contagem[key] || 0;
-      contagem[key] = occ + 1;
-
-      var latP = lat;
-      var lngP = lng;
-      if (occ > 0){
-        var ang = occ * 2.39996;
-        var raio = 0.00042 * Math.sqrt(occ);
-        latP = lat + Math.sin(ang) * raio;
-        lngP = lng + Math.cos(ang) * raio;
-      }
-
       var numPin = e.numero || (i + 1);
-      var ciclo = numPin > 6 ? 2 : 1;
-      var cor = ciclo === 2 ? "#0f766e" : "#123b66";
+      var key = lat.toFixed(5) + "," + lng.toFixed(5);
+
+      if (!grupos[key]){
+        grupos[key] = { lat: lat, lng: lng, itens: [] };
+        ordemGrupos.push(key);
+      }
+      grupos[key].itens.push({ num: numPin, nome: e.nome, dataHora: e.dataHora, origem: e.origem });
+    });
+
+    ordemGrupos.forEach(function(key){
+      var g = grupos[key];
+      var nums = g.itens.map(function(x){ return x.num; });
+      var temCiclo2 = nums.some(function(n){ return n > 6; });
+      var cor = temCiclo2 ? "#0f766e" : "#123b66";
+
+      var labelPino = nums.length === 1
+        ? String(nums[0])
+        : (nums[0] + "–" + nums[nums.length - 1] + " (" + nums.length + ")");
+
       var pin = L.divIcon({
         className: "pin-ev",
-        html: '<div style="width:24px;height:24px;border-radius:50%;background:' + cor + ';color:#fff;border:2px solid #fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:bold;box-shadow:0 2px 6px rgba(0,0,0,.35)">' + numPin + '</div>',
-        iconSize: [24, 24],
-        iconAnchor: [12, 12]
+        html: '<div style="min-width:26px;height:26px;padding:0 7px;border-radius:999px;background:' + cor + ';color:#fff;border:2px solid #fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:bold;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.35)">' + esc(labelPino) + '</div>',
+        iconSize: [null, 26],
+        iconAnchor: [13, 13]
       });
-      L.marker([latP, lngP], { icon: pin }).addTo(camada).bindPopup("<strong>" + esc(e.nome) + "</strong><br>" + esc(e.dataHora));
-      coords.push([latP, lngP]);
+
+      var popupHtml = "<strong>Local exato (" + g.lat.toFixed(5) + ", " + g.lng.toFixed(5) + ")</strong><br>" +
+        g.itens.map(function(it){
+          return "<div style='margin-top:4px'><strong>" + esc(it.nome) + "</strong><br><span style='color:#475569;font-size:11px'>" + esc(it.dataHora) + " • " + esc(it.origem || "gps") + "</span></div>";
+        }).join("");
+
+      L.marker([g.lat, g.lng], { icon: pin }).addTo(camada).bindPopup(popupHtml);
+      coords.push([g.lat, g.lng]);
     });
 
     if (coords.length >= 2){
       L.polyline(coords, { color: "#0f766e", weight: 3, dashArray: "6,6" }).addTo(camada);
     }
-    if (coords.length){
-      mapa.fitBounds(L.latLngBounds(coords).pad(0.45), { maxZoom: 16 });
+    if (coords.length === 1){
+      mapa.setView(coords[0], 17);
+    } else if (coords.length > 1){
+      mapa.fitBounds(L.latLngBounds(coords).pad(0.35), { maxZoom: 17 });
     } else {
       mapa.setView(ref, 15);
     }
@@ -497,26 +510,28 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     var spanLat = Math.max(maxLat - minLat, 0.002);
     var spanLng = Math.max(maxLng - minLng, 0.003);
 
-    var contagem = {};
-    var xy = pts.map(function(p, i){
-      var nx = (p.lng - minLng) / spanLng;
-      var ny = 1 - ((p.lat - minLat) / spanLat);
-      var px = 90 + nx * (c.width - 180);
-      var py = 55 + ny * (c.height - 110);
-
+    var gruposPdf = {};
+    var ordemPdf = [];
+    pts.forEach(function(p, i){
+      var num = p.numero || (i + 1);
       var k = p.lat.toFixed(5) + "," + p.lng.toFixed(5);
-      var occ = contagem[k] || 0;
-      contagem[k] = occ + 1;
-      if (occ > 0){
-        var ang = occ * 2.39996;
-        var rad = 28 * Math.sqrt(occ);
-        px += Math.cos(ang) * rad;
-        py += Math.sin(ang) * rad;
+      if (!gruposPdf[k]){
+        var nx = (p.lng - minLng) / spanLng;
+        var ny = 1 - ((p.lat - minLat) / spanLat);
+        gruposPdf[k] = {
+          x: (pts.length === 1 || (maxLat - minLat < 0.00005 && maxLng - minLng < 0.00005)) ? (c.width / 2) : (120 + nx * (c.width - 240)),
+          y: (pts.length === 1 || (maxLat - minLat < 0.00005 && maxLng - minLng < 0.00005)) ? (c.height / 2) : (70 + ny * (c.height - 140)),
+          nums: [],
+          nomes: []
+        };
+        ordemPdf.push(k);
       }
-      return { x: px, y: py, num: i + 1, nome: p.nome, ciclo: (i + 1) > 6 ? 2 : 1 };
+      gruposPdf[k].nums.push(num);
+      gruposPdf[k].nomes.push(p.nome);
     });
 
-    // Rota tracejada
+    var xy = ordemPdf.map(function(k){ return gruposPdf[k]; });
+
     if (xy.length >= 2){
       g.strokeStyle = "#0f766e";
       g.lineWidth = 3;
@@ -528,11 +543,13 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
       g.setLineDash([]);
     }
 
-    // Pinos numerados + etiquetas
     xy.forEach(function(p){
-      g.fillStyle = p.ciclo === 2 ? "#0f766e" : "#123b66";
+      var temCiclo2 = p.nums.some(function(n){ return n > 6; });
+      var labelBadge = p.nums.length === 1 ? String(p.nums[0]) : (p.nums[0] + "–" + p.nums[p.nums.length - 1] + " (" + p.nums.length + ")");
+      g.fillStyle = temCiclo2 ? "#0f766e" : "#123b66";
+      var badgeW = Math.max(32, g.measureText(labelBadge).width + 20);
       g.beginPath();
-      g.arc(p.x, p.y, 14, 0, Math.PI * 2);
+      g.roundRect(p.x - badgeW / 2, p.y - 15, badgeW, 30, 15);
       g.fill();
       g.strokeStyle = "#ffffff";
       g.lineWidth = 2.5;
@@ -542,16 +559,16 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
       g.font = "bold 12px Arial";
       g.textAlign = "center";
       g.textBaseline = "middle";
-      g.fillText(String(p.num), p.x, p.y);
+      g.fillText(labelBadge, p.x, p.y);
 
-      g.fillStyle = "rgba(18,59,102,.9)";
-      var label = p.nome;
-      var w = g.measureText(label).width + 12;
-      g.fillRect(p.x + 18, p.y - 10, w, 20);
+      var resumo = "Etapas: " + p.nums.join(", ");
+      var rw = g.measureText(resumo).width + 14;
+      g.fillStyle = "rgba(18,59,102,.92)";
+      g.fillRect(p.x + badgeW / 2 + 8, p.y - 11, rw, 22);
       g.fillStyle = "#fff";
       g.font = "bold 10.5px Arial";
       g.textAlign = "left";
-      g.fillText(label, p.x + 24, p.y + 1);
+      g.fillText(resumo, p.x + badgeW / 2 + 15, p.y + 1);
     });
 
     return c.toDataURL("image/png");
@@ -663,7 +680,7 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     $("pdfMapaLegenda").innerHTML =
       "<span>Ciclo 1 (1–6): Azul</span>" +
       "<span>Ciclo 2 (7–12): Verde</span>" +
-      "<span>" + (qtdUnicos <= 1 && etapas.length > 1 ? "Mesmo ponto GPS — pinos espalhados para leitura" : "Coordenadas variadas no trajeto") + "</span>";
+      "<span>" + (qtdUnicos <= 1 && etapas.length > 1 ? "Mesmo ponto GPS — pinos agrupados no local exato" : "Coordenadas variadas no trajeto") + "</span>";
 
     $("pdfTabelaBody").innerHTML = etapas.map(function(e){
       return "<tr><td>" + e.numero + "</td><td>" + esc(e.nome) + "</td><td>" + esc(e.dataHora) +
