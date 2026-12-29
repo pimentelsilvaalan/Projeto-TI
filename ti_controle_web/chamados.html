@@ -387,6 +387,7 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     function addId(v){ if (v !== undefined && v !== null && String(v).trim() !== "") ids.push(String(v).trim()); }
     function addNome(v){ var n = normalizarLojaCh(v); if (n) nomes.push(n); }
 
+    if (Array.isArray(tec.lojasPermitidasIds)) tec.lojasPermitidasIds.forEach(addId);
     if (Array.isArray(tec.lojasIds)) tec.lojasIds.forEach(addId);
     if (Array.isArray(tec.lojaIds)) tec.lojaIds.forEach(addId);
     if (Array.isArray(tec.lojas)) {
