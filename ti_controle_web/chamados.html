@@ -149,7 +149,7 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     "copacabana": [-22.9711, -43.1822],
     "paulista": [-23.5614, -46.6559],
     "vila maria": [-23.5142, -46.5917],
-    "vila guilherme": [-23.5168, -46.6155],
+    "vila guilherme": [-23.5159, -46.6097],
     "santana": [-23.5025, -46.6248],
     "tucuruvi": [-23.4806, -46.6033],
     "sao paulo": [-23.5505, -46.6333],
@@ -238,19 +238,6 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
           aproximado: coord.aproximado
         });
       });
-    } else if (lojaNome && lojaNome !== "-") {
-      var coordDestino = resolverCoordenadas(lojaNome, c, false);
-      pontos.push({
-        ordem: 1,
-        ciclo: c.ciclo || 1,
-        local: lojaNome,
-        volante: c.volanteNome || "Sem volante",
-        tipo: "destino_registrado",
-        dataHora: c.abertura || "-",
-        lat: coordDestino.lat,
-        lng: coordDestino.lng,
-        aproximado: coordDestino.aproximado
-      });
     }
     return pontos;
   }
@@ -323,13 +310,17 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     });
 
     var destCoord = resolverCoordenadas(lojaNome, c, false);
-    L.circleMarker([destCoord.lat, destCoord.lng], {
-      radius: 10,
-      color: "#ffffff",
-      weight: 2,
-      fillColor: "#b45309",
-      fillOpacity: 0.95
-    }).addTo(mapaCamadas).bindPopup("<strong>Destino: " + esc(lojaNome) + "</strong>");
+    var destIcon = L.divIcon({
+      className: "evento-pin-wrap",
+      html: '<div style="display:inline-flex;align-items:center;gap:5px;white-space:nowrap">' +
+        '<span style="width:18px;height:18px;border-radius:50%;background:#b45309;border:2.5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);display:inline-block"></span>' +
+        '<span style="background:rgba(180,83,9,.95);color:#fff;padding:2px 7px;border-radius:6px;font-size:11px;font-weight:bold;font-family:Arial,sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.25)">Destino: ' + esc(lojaNome) + '</span>' +
+      '</div>',
+      iconSize: [180, 24],
+      iconAnchor: [9, 12]
+    });
+    L.marker([destCoord.lat, destCoord.lng], { icon: destIcon }).addTo(mapaCamadas)
+      .bindPopup("<strong>Destino: " + esc(lojaNome) + "</strong><br>GPS: " + destCoord.lat.toFixed(5) + ", " + destCoord.lng.toFixed(5));
 
     if (coordsLinha.length >= 2) {
       L.polyline(coordsLinha, { color: "#0f766e", weight: 3, dashArray: "6,6" }).addTo(mapaCamadas);
@@ -341,7 +332,7 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
       } else if (coordsLinha.length === 1) {
         mapaInstancia.setView(coordsLinha[0], 15);
       } else {
-        mapaInstancia.setView([destCoord.lat, destCoord.lng], 14);
+        mapaInstancia.setView([destCoord.lat, destCoord.lng], 16);
       }
     }
 
