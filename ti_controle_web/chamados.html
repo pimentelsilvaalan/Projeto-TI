@@ -10,7 +10,7 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:16px;font-family:Arial,sans-serif;background:#f1f4f8;color:#202b38}
-.wrap{max-width:1120px;margin:0 auto}
+.wrap{max-width:1160px;margin:0 auto}
 header{background:#123b66;color:#fff;padding:18px 22px;border-radius:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
 header h1{margin:0;font-size:21px}
 header p{margin:4px 0 0;font-size:13px;opacity:.9}
@@ -25,6 +25,7 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
 .primary{background:#123b66;color:#fff}
 .outline{background:#fff;color:#123b66;border:1px solid #123b66}
 .warn{background:#b45309;color:#fff}
+.monitor-btn{background:#0f766e;color:#fff}
 .list{display:grid;gap:12px;margin-top:14px}
 .ticket{border:1px solid #e2e8f0;border-radius:12px;padding:16px;background:#fff}
 .ticket.locked{background:#f8fafc;border-color:#cbd5e1}
@@ -36,17 +37,36 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
 .pill.despachado{background:#fef3c7;color:#92400e}
 .pill.reaberto{background:#dbeafe;color:#1e40af}
 .pill.locked{background:#fee2e2;color:#991b1b}
+.pill.live{background:#ccfbf1;color:#115e59}
 .meta{font-size:13px;color:#475569;margin-top:6px;line-height:1.5}
 .etapas-box{margin-top:10px;padding:10px 12px;border-radius:8px;background:#f1f5f9;font-size:12.5px;color:#1e293b;line-height:1.5}
 .etapas-box strong{color:#123b66}
 .entradas{margin-top:8px;border-top:1px dashed #cbd5e1;padding-top:8px;font-size:12px;color:#334155}
 .entradas ul{margin:4px 0 0;padding-left:18px}
 .entradas li{margin:2px 0}
-.actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:12px;align-items:center}
+.actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:12px;align-items:center}
 .lock-note{margin-top:10px;padding:9px 12px;border-radius:8px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-size:12.5px;font-weight:bold}
 .lock-note.final{background:#fef2f2;border-color:#fecaca;color:#991b1b}
 .msg{margin-top:10px;font-size:13px;font-weight:bold;color:#0f766e}
 .msg.err{color:#b91c1c}
+.modal-backdrop{position:fixed;inset:0;background:rgba(15,23,42,.62);display:none;align-items:center;justify-content:center;padding:16px;z-index:999}
+.modal-backdrop.open{display:flex}
+.modal{background:#fff;border-radius:14px;max-width:860px;width:100%;max-height:90vh;overflow:auto;box-shadow:0 20px 50px rgba(0,0,0,.28)}
+.modal-head{background:#123b66;color:#fff;padding:16px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px;position:sticky;top:0;z-index:2}
+.modal-head h3{margin:0;font-size:17px}
+.modal-body{padding:18px 20px;display:grid;gap:14px}
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px}
+.kpi{border:1px solid #e2e8f0;border-radius:10px;padding:12px;background:#f8fafc}
+.kpi small{display:block;font-size:11px;color:#64748b;text-transform:uppercase;font-weight:bold}
+.kpi strong{display:block;font-size:14px;color:#123b66;margin-top:4px}
+.route-box{border:1px solid #cbd5e1;border-radius:10px;padding:12px 14px;background:#f8fafc}
+.route-step{display:flex;gap:10px;padding:8px 0;border-bottom:1px dashed #cbd5e1;font-size:13px}
+.route-step:last-child{border-bottom:0}
+.route-dot{width:10px;height:10px;border-radius:50%;background:#0f766e;margin-top:5px;flex:0 0 10px}
+.route-dot.done{background:#123b66}
+.route-dot.warn{background:#b45309}
+.sim-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sim-row select,.sim-row input{flex:1;min-width:180px}
 </style>
 </head>
 <body>
@@ -54,7 +74,7 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
   <header>
     <div>
       <h1>Chamados — Fila Unificada</h1>
-      <p>Conclusão definitiva, reabertura única (máx. 12 eventos), trilha de etapas e auditoria de entradas</p>
+      <p>Conclusão definitiva, reabertura única (máx. 12 eventos), monitoramento em tempo real e auditoria completa</p>
     </div>
     <div class="nav">
       <a href="./abrir-chamado.html">Abrir chamado</a>
@@ -89,6 +109,20 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
   </section>
 </div>
 
+<!-- MODAL MONITORAR -->
+<div class="modal-backdrop" id="modalMonitor" aria-hidden="true">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="monitorTitulo">
+    <div class="modal-head">
+      <div>
+        <h3 id="monitorTitulo">Monitorar Chamado</h3>
+        <div id="monitorSubtitulo" style="font-size:12px;opacity:.9;margin-top:2px">Sincronização em tempo real (storage + broadcast)</div>
+      </div>
+      <button type="button" class="outline" id="btnFecharMonitor">Fechar</button>
+    </div>
+    <div class="modal-body" id="monitorConteudo"></div>
+  </div>
+</div>
+
 <script>
 (function(){
   var CHAMADOS_KEY = "ti_controle_chamados_v4";
@@ -96,6 +130,8 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
   var BASES_KEY = "ti_controle_bases_v4";
   var LOJAS_KEY = "ti_controle_lojas_v4";
   var MAX_EVENTOS = 12;
+  var monitorTicketId = null;
+  var canal = (typeof BroadcastChannel !== "undefined") ? new BroadcastChannel("ti_controle_sync_v4") : null;
 
   function $(id){ return document.getElementById(id); }
   function ler(k){
@@ -104,15 +140,18 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
       return Array.isArray(raw) ? raw : [];
     } catch(e){ return []; }
   }
-  function gravar(k, v){ localStorage.setItem(k, JSON.stringify(v)); }
+  function gravar(k, v){
+    localStorage.setItem(k, JSON.stringify(v));
+    if (canal) {
+      try { canal.postMessage({ type: "update", key: k, ts: Date.now() }); } catch(e){}
+    }
+  }
   function esc(s){
     return String(s || "").replace(/[&<>"']/g, function(m){
       return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m];
     });
   }
-  function agoraBr(){
-    return new Date().toLocaleString("pt-BR");
-  }
+  function agoraBr(){ return new Date().toLocaleString("pt-BR"); }
   function usuarioAtual(){
     try {
       var u = JSON.parse(localStorage.getItem("ti_controle_sessao_v4") || "null");
@@ -120,39 +159,126 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     } catch(e){ return "demo.admin"; }
   }
 
+  function extrairHistoricoLegado(c){
+    var fontes = [c.entradas, c.etapas, c.historico, c.logs, c.eventos, c.timeline];
+    for (var i = 0; i < fontes.length; i++) {
+      if (Array.isArray(fontes[i]) && fontes[i].length) return fontes[i].slice();
+    }
+    return [];
+  }
+
   function normalizarChamado(c){
     var item = Object.assign({}, c);
-    item.ciclo = Number(item.ciclo || 1);
-    item.reaberturasUsadas = Number(item.reaberturasUsadas || (item.ciclo > 1 ? 1 : 0));
-    item.etapas = Array.isArray(item.etapas) ? item.etapas.slice() : [];
-    item.entradas = Array.isArray(item.entradas) ? item.entradas.slice() : [];
-    if (!item.atendimentoEtapa1 && item.volanteNome) {
-      item.atendimentoEtapa1 = item.volanteNome;
+    var rawHist = extrairHistoricoLegado(c);
+
+    var entradas = rawHist.map(function(e, idx){
+      if (typeof e === "string") {
+        return {
+          numero: idx + 1,
+          ciclo: item.ciclo || 1,
+          tipo: "registro_legado",
+          volante: item.volanteNome || "Sem volante",
+          local: item.localAtual || item.lojaNome || "-",
+          usuario: "sistema",
+          dataHora: item.atualizadoEm || item.abertura || "-",
+          detalhe: e
+        };
+      }
+      return {
+        numero: Number(e.numero || (idx + 1)),
+        ciclo: Number(e.ciclo || (item.ciclo || 1)),
+        tipo: e.tipo || e.acao || e.status || "evento",
+        volante: e.volante || e.volanteNome || e.tecnico || item.volanteNome || "Sem volante",
+        local: e.local || e.destino || e.loja || item.localAtual || item.lojaNome || "-",
+        usuario: e.usuario || e.por || "demo.admin",
+        dataHora: e.dataHora || e.data || e.timestamp || item.abertura || "-",
+        detalhe: e.detalhe || e.obs || e.descricao || ""
+      };
+    });
+
+    var cicloSalvo = Number(item.ciclo || item.etapa || 0);
+    var reabSalvo = Number(item.reaberturasUsadas || item.reaberturas || 0);
+    var temReaberturaNoHist = entradas.some(function(e){
+      return String(e.tipo || "").toLowerCase().indexOf("reabert") !== -1 || Number(e.ciclo) >= 2;
+    });
+
+    var e1 = item.atendimentoEtapa1 || item.volanteEtapa1 || item.primeiroVolante || "";
+    var e2 = item.atendimentoEtapa2 || item.volanteEtapa2 || item.segundoVolante || "";
+
+    var volantesDistintos = [];
+    entradas.forEach(function(e){
+      if (e.volante && e.volante !== "Sem volante" && e.volante !== "Aguardando volante") {
+        if (volantesDistintos.indexOf(e.volante) === -1) volantesDistintos.push(e.volante);
+      }
+    });
+
+    if (!e1 && volantesDistintos.length) e1 = volantesDistintos[0];
+    if (!e1 && item.volanteNome) e1 = item.volanteNome;
+
+    var ehCiclo2 = cicloSalvo >= 2 || reabSalvo >= 1 || temReaberturaNoHist || Boolean(e2);
+    if (ehCiclo2 && !e2) {
+      var outro = volantesDistintos.find(function(v){ return v !== e1; });
+      e2 = outro || item.volanteNome || "Não registrado no legado";
     }
-    if (item.status === "concluido" && item.reaberturasUsadas >= 1 && !item.atendimentoEtapa2 && item.volanteNome) {
-      item.atendimentoEtapa2 = item.volanteNome;
+
+    var legadoFinal = Boolean(
+      item.encerradoDefinitivo ||
+      item.travado ||
+      item.finalizado ||
+      (item.status === "concluido" && (ehCiclo2 || entradas.length >= MAX_EVENTOS || Number(item.etapasCount || item.eventosCount || 0) >= MAX_EVENTOS))
+    );
+
+    var eventosContados = entradas.length;
+    var legadoSemLog = false;
+    if (eventosContados === 0 && item.status === "concluido" && (ehCiclo2 || legadoFinal)) {
+      eventosContados = MAX_EVENTOS;
+      legadoSemLog = true;
     }
+
+    item.entradas = entradas;
+    item.etapas = entradas.slice();
+    item.eventosExibidos = eventosContados;
+    item.legadoSemLog = legadoSemLog;
+    item.reaberturasUsadas = ehCiclo2 ? 1 : 0;
+    item.ciclo = ehCiclo2 ? 2 : 1;
+    item.atendimentoEtapa1 = e1;
+    item.atendimentoEtapa2 = e2;
+    item.rastroLocais = Array.isArray(item.rastroLocais) ? item.rastroLocais.slice() : [];
     item.encerradoDefinitivo = Boolean(
       item.encerradoDefinitivo ||
-      (item.status === "concluido" && (item.reaberturasUsadas >= 1 || item.etapas.length >= MAX_EVENTOS))
+      (item.status === "concluido" && (item.reaberturasUsadas >= 1 || eventosContados >= MAX_EVENTOS))
     );
     return item;
   }
 
-  function registrarEntrada(item, tipo, detalhe, volanteNome){
+  function registrarEntrada(item, tipo, detalhe, volanteNome, localNome){
     if (item.entradas.length >= MAX_EVENTOS) return false;
     var etapaNum = item.entradas.length + 1;
+    var localFinal = localNome || item.localAtual || item.lojaNome || "-";
     var entrada = {
       numero: etapaNum,
       ciclo: item.ciclo,
       tipo: tipo,
       volante: volanteNome || item.volanteNome || "Sem volante",
+      local: localFinal,
       usuario: usuarioAtual(),
       dataHora: agoraBr(),
       detalhe: detalhe || ""
     };
     item.entradas.push(entrada);
     item.etapas.push(entrada);
+    item.eventosExibidos = item.entradas.length;
+    item.legadoSemLog = false;
+    if (localFinal && localFinal !== "-") {
+      item.localAtual = localFinal;
+      item.rastroLocais.push({
+        ciclo: item.ciclo,
+        volante: entrada.volante,
+        local: localFinal,
+        tipo: tipo,
+        dataHora: entrada.dataHora
+      });
+    }
     return true;
   }
 
@@ -174,11 +300,106 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
 
   function resumoEtapasAtendimento(item){
     var e1 = item.atendimentoEtapa1 || "Não registrado";
-    var e2 = item.atendimentoEtapa2 || (item.reaberturasUsadas >= 1 ? (item.volanteNome || "Em andamento") : "Não houve reabertura");
     if (item.reaberturasUsadas >= 1) {
+      var e2 = item.atendimentoEtapa2 || item.volanteNome || "Não registrado";
       return "1ª etapa: " + e1 + " • 2ª etapa (reabertura): " + e2;
     }
     return "Atendimento: " + e1 + " (sem reabertura)";
+  }
+
+  function avaliarRotaLoja(c, lojaNome, baseNome){
+    var destino = (lojaNome || "").trim().toLowerCase();
+    var atual = (c.localAtual || "").trim().toLowerCase();
+    if (c.status === "concluido") {
+      return { status: "Concluído", classe: "done", texto: "Atendimento encerrado. Rastro completo disponível abaixo." };
+    }
+    if (!c.volanteNome) {
+      return { status: "Aguardando volante", classe: "warn", texto: "Sem volante atribuído no momento." };
+    }
+    if (!atual) {
+      return { status: "Em deslocamento", classe: "warn", texto: "Aguardando check-in de rota para " + (lojaNome || "a loja") + "." };
+    }
+    if (destino && atual.indexOf(destino) !== -1) {
+      return { status: "Na loja correta", classe: "done", texto: "Volante vinculado ao destino: " + lojaNome + "." };
+    }
+    if (baseNome && atual.indexOf(baseNome.toLowerCase()) !== -1) {
+      return { status: "Saindo da base", classe: "warn", texto: "Volante na base (" + baseNome + ") em rota para " + (lojaNome || "a loja") + "." };
+    }
+    return { status: "Divergência de rota", classe: "warn", texto: "Local atual (" + c.localAtual + ") difere da loja de destino (" + (lojaNome || "-") + ")." };
+  }
+
+  function renderMonitorModal(){
+    if (!monitorTicketId) return;
+    var chamados = ler(CHAMADOS_KEY).map(normalizarChamado);
+    var lojas = ler(LOJAS_KEY);
+    var bases = ler(BASES_KEY);
+    var c = chamados.find(function(x){ return String(x.id) === String(monitorTicketId); });
+    if (!c) return;
+
+    var loja = lojas.find(function(l){ return String(l.id) === String(c.lojaId); });
+    var base = bases.find(function(b){ return String(b.id) === String(c.baseId || (loja && loja.baseId)); });
+    var lojaNome = (loja && loja.nome) || c.lojaNome || "-";
+    var baseNome = (base && base.nome) || c.baseNome || "-";
+    var rota = avaliarRotaLoja(c, lojaNome, baseNome);
+
+    $("monitorTitulo").textContent = "Monitorar Ticket #" + (c.ticket || c.id);
+    $("monitorSubtitulo").textContent = "Status: " + c.status + " • Ciclo " + c.ciclo + "/2 • Eventos " + c.eventosExibidos + "/" + MAX_EVENTOS;
+
+    var rastroLista = c.rastroLocais.length
+      ? c.rastroLocais.map(function(r){
+          return '<div class="route-step"><div class="route-dot ' + (c.status === "concluido" ? "done" : "") + '"></div><div>' +
+            '<strong>' + esc(r.local) + '</strong> <span class="pill">ciclo ' + r.ciclo + '/2</span><br>' +
+            '<span style="color:#475569">Volante: ' + esc(r.volante) + ' • ' + esc(r.tipo) + ' • ' + esc(r.dataHora) + '</span>' +
+          '</div></div>';
+        }).join("")
+      : '<div style="color:#64748b;font-size:13px">Nenhum deslocamento registrado no rastro deste chamado ainda.</div>';
+
+    var entradasHtml = c.entradas.length
+      ? '<div class="entradas"><strong>Histórico completo de atendimento (' + c.entradas.length + '/' + MAX_EVENTOS + '):</strong><ul>' +
+        c.entradas.map(function(en){
+          return '<li>#' + en.numero + ' • Ciclo ' + en.ciclo + ' • ' + esc(en.tipo) +
+            ' • Local: ' + esc(en.local || "-") + ' • Volante: ' + esc(en.volante) +
+            ' • Por: ' + esc(en.usuario) + ' • ' + esc(en.dataHora) +
+            (en.detalhe ? ' — ' + esc(en.detalhe) : '') + '</li>';
+        }).join("") + '</ul></div>'
+      : '<div class="entradas"><strong>Histórico de atendimento:</strong> ' +
+        (c.legadoSemLog ? 'Registro legado encerrado sem detalhamento individual salvo.' : 'Nenhuma entrada lançada.') + '</div>';
+
+    var checkInHtml = (c.status !== "concluido")
+      ? '<div class="route-box">' +
+          '<label for="simLocal">Registrar check-in / localização do volante (tempo real)</label>' +
+          '<div class="sim-row" style="margin-top:6px">' +
+            '<input id="simLocal" value="' + esc(lojaNome) + '" placeholder="Ex.: Base Central, Em trânsito, Loja Paulista 101">' +
+            '<button type="button" class="monitor-btn" id="btnRegistrarCheckin">Registrar check-in</button>' +
+          '</div>' +
+        '</div>'
+      : '<div class="lock-note final">Chamado concluído — auditoria final: confira abaixo por onde o colaborador passou e todo o histórico.</div>';
+
+    $("monitorConteudo").innerHTML =
+      '<div class="kpi-grid">' +
+        '<div class="kpi"><small>Loja de destino</small><strong>' + esc(lojaNome) + '</strong></div>' +
+        '<div class="kpi"><small>Base vinculada</small><strong>' + esc(baseNome) + '</strong></div>' +
+        '<div class="kpi"><small>Volante atual</small><strong>' + esc(c.volanteNome || "Sem volante") + '</strong></div>' +
+        '<div class="kpi"><small>Validação de rota</small><strong>' + esc(rota.status) + '</strong></div>' +
+      '</div>' +
+      '<div class="lock-note ' + (rota.classe === "warn" ? "final" : "") + '" style="margin-top:0">' + esc(rota.texto) + '</div>' +
+      '<div class="etapas-box"><strong>Responsáveis por etapa:</strong> ' + esc(resumoEtapasAtendimento(c)) + '</div>' +
+      '<div class="route-box"><strong style="color:#123b66;display:block;margin-bottom:6px">Onde o colaborador passou (rastro)</strong>' + rastroLista + '</div>' +
+      checkInHtml +
+      '<div class="etapas-box">' + entradasHtml + '</div>';
+  }
+
+  function abrirMonitor(id){
+    monitorTicketId = id;
+    $("modalMonitor").classList.add("open");
+    $("modalMonitor").setAttribute("aria-hidden", "false");
+    renderMonitorModal();
+  }
+
+  function fecharMonitor(){
+    monitorTicketId = null;
+    $("modalMonitor").classList.remove("open");
+    $("modalMonitor").setAttribute("aria-hidden", "true");
   }
 
   function render(){
@@ -195,7 +416,8 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
       if (!q) return true;
       var loja = lojas.find(function(l){ return String(l.id) === String(c.lojaId); });
       var texto = [
-        c.id, c.ticket, c.lojaNome, loja && loja.nome, c.volanteNome, c.setor, c.obs
+        c.id, c.ticket, c.lojaNome, loja && loja.nome, c.volanteNome, c.setor, c.obs,
+        c.atendimentoEtapa1, c.atendimentoEtapa2, c.localAtual
       ].filter(Boolean).join(" ").toLowerCase();
       return texto.indexOf(q) !== -1;
     });
@@ -208,10 +430,13 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     $("listaChamados").innerHTML = filtrados.map(function(c){
       var loja = lojas.find(function(l){ return String(l.id) === String(c.lojaId); });
       var base = bases.find(function(b){ return String(b.id) === String(c.baseId || (loja && loja.baseId)); });
+      var lojaNome = (loja && loja.nome) || c.lojaNome || "-";
+      var baseNome = (base && base.nome) || c.baseNome || "-";
       var concluido = c.status === "concluido";
       var travado = concluido && !podeReabrir(c);
       var reaberturaDisponivel = podeReabrir(c);
-      var totalEntradas = c.entradas.length;
+      var totalEntradas = c.eventosExibidos;
+      var rota = avaliarRotaLoja(c, lojaNome, baseNome);
 
       var ocupadosMap = {};
       chamados.forEach(function(outro){
@@ -237,29 +462,40 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
         return '<option value="' + s + '"' + (c.status === s ? ' selected' : '') + '>' + s + '</option>';
       }).join("");
 
-      var entradasHtml = totalEntradas
-        ? '<div class="entradas"><strong>Entradas registradas (' + totalEntradas + '/' + MAX_EVENTOS + '):</strong><ul>' +
+      var entradasHtml = "";
+      if (c.entradas.length) {
+        entradasHtml = '<div class="entradas"><strong>Entradas registradas (' + c.entradas.length + '/' + MAX_EVENTOS + '):</strong><ul>' +
           c.entradas.map(function(en){
             return '<li>#' + en.numero + ' • Ciclo ' + en.ciclo + ' • ' + esc(en.tipo) +
-              ' • Volante: ' + esc(en.volante) + ' • Por: ' + esc(en.usuario) +
-              ' • ' + esc(en.dataHora) + (en.detalhe ? ' — ' + esc(en.detalhe) : '') + '</li>';
-          }).join("") + '</ul></div>'
-        : '<div class="entradas"><strong>Entradas registradas (0/' + MAX_EVENTOS + '):</strong> Nenhuma entrada lançada ainda.</div>';
+              ' • Local: ' + esc(en.local || "-") + ' • Volante: ' + esc(en.volante) +
+              ' • Por: ' + esc(en.usuario) + ' • ' + esc(en.dataHora) +
+              (en.detalhe ? ' — ' + esc(en.detalhe) : '') + '</li>';
+          }).join("") + '</ul></div>';
+      } else if (c.legadoSemLog) {
+        entradasHtml = '<div class="entradas"><strong>Entradas registradas (' + totalEntradas + '/' + MAX_EVENTOS + '):</strong> ' +
+          'Ciclo encerrado em registro anterior sem detalhamento individual salvo no navegador.</div>';
+      } else {
+        entradasHtml = '<div class="entradas"><strong>Entradas registradas (0/' + MAX_EVENTOS + '):</strong> Nenhuma entrada lançada ainda.</div>';
+      }
 
+      var btnMonitor = '<button type="button" class="monitor-btn" data-monitor="' + esc(c.id) + '">Monitorar</button>';
       var acoesHtml = "";
       if (travado) {
-        acoesHtml = '<div class="lock-note final">CONCLUÍDO — PONTO FINAL (' + totalEntradas + '/' + MAX_EVENTOS +
-          ' eventos). Alterações de volante e status bloqueadas permanentemente.</div>';
+        acoesHtml =
+          '<div class="lock-note final">CONCLUÍDO — PONTO FINAL (' + totalEntradas + '/' + MAX_EVENTOS +
+          ' eventos • ciclo ' + c.ciclo + '/2). Alterações de volante e status bloqueadas permanentemente.</div>' +
+          '<div class="actions">' + btnMonitor + '</div>';
       } else if (reaberturaDisponivel) {
         acoesHtml =
           '<div class="lock-note">CONCLUÍDO — Elegível para 1 reabertura (máx. ' + MAX_EVENTOS + ' eventos). ' +
           'Alterações de volante e status ficam bloqueadas até reabrir.</div>' +
-          '<div class="actions"><button type="button" class="warn" data-reabrir="' + esc(c.id) + '">Reabrir chamado (2ª etapa)</button></div>';
+          '<div class="actions"><button type="button" class="warn" data-reabrir="' + esc(c.id) + '">Reabrir chamado (2ª etapa)</button>' + btnMonitor + '</div>';
       } else {
         acoesHtml =
           '<div class="actions">' +
             '<select data-volante="' + esc(c.id) + '">' + opcoesVolante + '</select>' +
             '<select data-status="' + esc(c.id) + '">' + statusOpts + '</select>' +
+            btnMonitor +
           '</div>';
       }
 
@@ -268,15 +504,17 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
           '<div class="ticket-id">Ticket #' + esc(c.ticket || c.id) + '</div>' +
           '<div class="badges">' +
             '<span class="pill ' + esc(c.status) + '">' + esc(c.status) + '</span>' +
-            (c.reaberturasUsadas >= 1 ? '<span class="pill reaberto">reaberto • ciclo 2/2</span>' : '<span class="pill">ciclo 1/2</span>') +
+            '<span class="pill ' + (c.reaberturasUsadas >= 1 ? "reaberto" : "") + '">ciclo ' + c.ciclo + '/2</span>' +
+            '<span class="pill live">' + esc(rota.status) + '</span>' +
             (travado ? '<span class="pill locked">travado (' + totalEntradas + '/' + MAX_EVENTOS + ')</span>' : '') +
           '</div>' +
         '</div>' +
         '<div class="meta">' +
-          'Loja: ' + esc((loja && loja.nome) || c.lojaNome || "-") +
-          ' • Base: ' + esc((base && base.nome) || c.baseNome || "-") + '<br>' +
+          'Loja: ' + esc(lojaNome) +
+          ' • Base: ' + esc(baseNome) + '<br>' +
           'Setor: ' + esc(c.setor || "PDV / Frente de Caixa") +
-          ' • Volante atual: ' + esc(c.volanteNome || "Sem volante") + '<br>' +
+          ' • Volante atual: ' + esc(c.volanteNome || "Sem volante") +
+          ' • Local atual: ' + esc(c.localAtual || "-") + '<br>' +
           'Abertura: ' + esc(c.abertura || "-") +
           ' • Eventos: ' + totalEntradas + '/' + MAX_EVENTOS + '<br>' +
           'Obs.: ' + esc(c.obs || "-") +
@@ -285,19 +523,22 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
         acoesHtml +
       '</div>';
     }).join("");
+
+    if (monitorTicketId) renderMonitorModal();
   }
 
   function exportarCsv(){
     var chamados = ler(CHAMADOS_KEY).map(normalizarChamado);
-    var linhas = [["ticket", "status", "ciclo", "eventos", "etapa_1", "etapa_2", "encerrado_definitivo"]];
+    var linhas = [["ticket", "status", "ciclo", "eventos", "etapa_1", "etapa_2", "local_atual", "encerrado_definitivo"]];
     chamados.forEach(function(c){
       linhas.push([
         c.ticket || c.id,
         c.status,
-        c.ciclo,
-        c.entradas.length + "/" + MAX_EVENTOS,
+        c.ciclo + "/2",
+        c.eventosExibidos + "/" + MAX_EVENTOS,
         c.atendimentoEtapa1 || "",
         c.atendimentoEtapa2 || "",
+        c.localAtual || "",
         c.encerradoDefinitivo ? "sim" : "nao"
       ]);
     });
@@ -314,6 +555,28 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
   $("filtroStatus").addEventListener("change", render);
   $("busca").addEventListener("input", render);
   $("btnExportarCsv").addEventListener("click", exportarCsv);
+  $("btnFecharMonitor").addEventListener("click", fecharMonitor);
+  $("modalMonitor").addEventListener("click", function(e){
+    if (e.target === $("modalMonitor")) fecharMonitor();
+  });
+
+  $("modalConteudo").addEventListener("click", function(e){
+    if (e.target.id !== "btnRegistrarCheckin" || !monitorTicketId) return;
+    var input = $("simLocal");
+    var local = input ? input.value.trim() : "";
+    if (!local) return;
+
+    var chamados = ler(CHAMADOS_KEY).map(normalizarChamado);
+    var idx = chamados.findIndex(function(c){ return String(c.id) === String(monitorTicketId); });
+    if (idx === -1) return;
+    var c = chamados[idx];
+    if (c.status === "concluido") return;
+
+    registrarEntrada(c, "checkin_rota", "Localização atualizada pelo monitoramento", c.volanteNome || "Sem volante", local);
+    chamados[idx] = normalizarChamado(c);
+    gravar(CHAMADOS_KEY, chamados);
+    render();
+  });
 
   $("listaChamados").addEventListener("change", function(e){
     var volanteId = e.target.getAttribute("data-volante");
@@ -344,11 +607,11 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
         c.volanteNome = tec.nome;
         if (c.ciclo === 1 && !c.atendimentoEtapa1) c.atendimentoEtapa1 = tec.nome;
         if (c.ciclo >= 2) c.atendimentoEtapa2 = tec.nome;
-        registrarEntrada(c, "atribuicao_volante", "Volante definido na fila", tec.nome);
+        registrarEntrada(c, "atribuicao_volante", "Volante definido na fila", tec.nome, c.localAtual || c.lojaNome || "-");
       } else {
         c.volanteId = "";
         c.volanteNome = "";
-        registrarEntrada(c, "remocao_volante", "Volante removido", "Sem volante");
+        registrarEntrada(c, "remocao_volante", "Volante removido", "Sem volante", c.localAtual || c.lojaNome || "-");
       }
       if (c.status === "aberto" && tec) c.status = "despachado";
     }
@@ -359,25 +622,31 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
       if (novoStatus === "concluido") {
         if (c.ciclo === 1 && !c.atendimentoEtapa1 && c.volanteNome) c.atendimentoEtapa1 = c.volanteNome;
         if (c.ciclo >= 2 && c.volanteNome) c.atendimentoEtapa2 = c.volanteNome;
-        registrarEntrada(c, "conclusao", "Encerrado no ciclo " + c.ciclo, c.volanteNome || "Sem volante");
+        registrarEntrada(c, "conclusao", "Encerrado no ciclo " + c.ciclo, c.volanteNome || "Sem volante", c.lojaNome || c.localAtual || "-");
         liberarVolanteDeChamado(tecs, c.id);
         if (c.reaberturasUsadas >= 1 || c.entradas.length >= MAX_EVENTOS) {
           c.encerradoDefinitivo = true;
         }
       } else {
-        registrarEntrada(c, "status_" + novoStatus, "Status alterado para " + novoStatus, c.volanteNome || "Sem volante");
+        registrarEntrada(c, "status_" + novoStatus, "Status alterado para " + novoStatus, c.volanteNome || "Sem volante", c.localAtual || c.lojaNome || "-");
       }
     }
 
     chamados[idx] = normalizarChamado(c);
     gravar(CHAMADOS_KEY, chamados);
     gravar(TEC_KEY, tecs);
-    $("msgTopo").textContent = "Chamado #" + (c.ticket || c.id) + " atualizado (" + c.entradas.length + "/" + MAX_EVENTOS + " eventos).";
+    $("msgTopo").textContent = "Chamado #" + (c.ticket || c.id) + " atualizado (" + c.eventosExibidos + "/" + MAX_EVENTOS + " eventos).";
     $("msgTopo").className = "msg";
     render();
   });
 
   $("listaChamados").addEventListener("click", function(e){
+    var monId = e.target.getAttribute("data-monitor");
+    if (monId) {
+      abrirMonitor(monId);
+      return;
+    }
+
     var id = e.target.getAttribute("data-reabrir");
     if (!id) return;
     var chamados = ler(CHAMADOS_KEY).map(normalizarChamado);
@@ -397,7 +666,7 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     c.status = "aberto";
     c.volanteId = "";
     c.volanteNome = "";
-    registrarEntrada(c, "reabertura", "Reaberto para 2ª etapa", "Aguardando volante");
+    registrarEntrada(c, "reabertura", "Reaberto para 2ª etapa", "Aguardando volante", c.lojaNome || "-");
 
     chamados[idx] = normalizarChamado(c);
     gravar(CHAMADOS_KEY, chamados);
@@ -405,6 +674,16 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     $("msgTopo").className = "msg";
     render();
   });
+
+  window.addEventListener("storage", function(e){
+    if (e.key === CHAMADOS_KEY || e.key === TEC_KEY) render();
+  });
+  if (canal) {
+    canal.onmessage = function(){ render(); };
+  }
+  setInterval(function(){
+    if (monitorTicketId) renderMonitorModal();
+  }, 3000);
 
   render();
 })();
