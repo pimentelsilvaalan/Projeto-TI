@@ -174,6 +174,8 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     "matriz": [-23.5489, -46.6388]
   };
   var etapas = [];
+  var cicloChamadoAtual = 1;
+  var totalEtapasHistorico = 0;
   var mapa = null;
   var camada = null;
 
@@ -256,11 +258,12 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
         lngP = lng + Math.cos(ang) * raio;
       }
 
-      var ciclo = (i + 1) > 6 ? 2 : 1;
+      var numPin = e.numero || (i + 1);
+      var ciclo = numPin > 6 ? 2 : 1;
       var cor = ciclo === 2 ? "#0f766e" : "#123b66";
       var pin = L.divIcon({
         className: "pin-ev",
-        html: '<div style="width:24px;height:24px;border-radius:50%;background:' + cor + ';color:#fff;border:2px solid #fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:bold;box-shadow:0 2px 6px rgba(0,0,0,.35)">' + (i + 1) + '</div>',
+        html: '<div style="width:24px;height:24px;border-radius:50%;background:' + cor + ';color:#fff;border:2px solid #fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:bold;box-shadow:0 2px 6px rgba(0,0,0,.35)">' + numPin + '</div>',
         iconSize: [24, 24],
         iconAnchor: [12, 12]
       });
@@ -329,11 +332,23 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
       var arr = JSON.parse(localStorage.getItem(CHAMADOS_KEY) || "[]");
       var ticket = ($("ticketNum").value || "").trim();
       var idx = arr.findIndex(function(c){ return String(c.ticket || c.id) === ticket; });
-      var entradas = etapas.map(function(e, i){
+      var existentes = [];
+      if (idx !== -1 && Array.isArray(arr[idx].entradas)){
+        existentes = arr[idx].entradas.filter(function(en){
+          var tp = String((en && en.tipo) || "").toLowerCase();
+          return tp.indexOf("remocao_volante") === -1 &&
+                 tp.indexOf("atribuicao_volante") === -1 &&
+                 tp.indexOf("status_") !== 0 &&
+                 tp !== "reabertura";
+        });
+      }
+      var baseCiclo1 = (cicloChamadoAtual === 2) ? existentes.slice(0, 6) : [];
+      var novasEntradas = etapas.map(function(e, i){
+        var numReal = e.numero || ((cicloChamadoAtual === 2) ? (7 + i) : (i + 1));
         return {
-          numero: i + 1,
-          ciclo: (i + 1) > 6 ? 2 : 1,
-          tipo: e.nome,
+          numero: numReal,
+          ciclo: numReal > 6 ? 2 : 1,
+          tipo: e.nome || NOMES_ETAPAS[numReal - 1],
           volante: $("tecnicoNome").value,
           local: $("lojaNome").value,
           usuario: $("tecnicoNome").value,
@@ -343,6 +358,7 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
           origem: e.origem
         };
       });
+      var entradas = baseCiclo1.concat(novasEntradas);
       if (idx !== -1){
         arr[idx].entradas = entradas;
         arr[idx].etapas = entradas;
@@ -357,10 +373,10 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
   }
 
   function cicloAtualCompleto(){
-    if (!etapas.length) return false;
-    if (etapas.length >= 12) return true;
-    var ciclo = etapas.some(function(e){ return e.numero > 6; }) ? 2 : 1;
-    return ciclo === 1 && etapas.length >= 6;
+    if (cicloChamadoAtual === 2){
+      return (totalEtapasHistorico + etapas.length) >= 12 || etapas.length >= 6;
+    }
+    return etapas.length >= 6;
   }
 
   function atualizarEstadoBotoes(){
@@ -376,8 +392,8 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
       btnReg.style.opacity = desabReg ? "0.5" : "1";
       btnReg.style.cursor = desabReg ? "not-allowed" : "pointer";
       btnReg.textContent = bloqueadoCiclo
-        ? (etapas.length >= 12 ? "Limite de 12 etapas atingido" : "Ciclo 1 concluído (6/6) — finalize abaixo")
-        : "Registrar próxima etapa (GPS)";
+        ? (cicloChamadoAtual === 2 ? "Ciclo 2 concluído (12/12) — finalize abaixo" : "Ciclo 1 concluído (6/6) — finalize abaixo")
+        : (cicloChamadoAtual === 2 ? "Registrar próxima etapa Ciclo 2 (GPS)" : "Registrar próxima etapa (GPS)");
     }
 
     if (btnEnc){
@@ -389,9 +405,11 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
   }
 
   function addEtapa(idx, gps){
+    var numReal = (cicloChamadoAtual === 2) ? (7 + idx) : (idx + 1);
+    if (numReal > 12) return;
     etapas[idx] = {
-      numero: idx + 1,
-      nome: NOMES_ETAPAS[idx],
+      numero: numReal,
+      nome: NOMES_ETAPAS[numReal - 1] || ("Etapa " + numReal),
       dataHora: new Date().toLocaleString("pt-BR"),
       lat: gps.lat,
       lng: gps.lng,
@@ -572,11 +590,20 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
         idx = arr.findIndex(function(c){ return String(c.id || "") === ticket; });
       }
       if (idx !== -1){
-        var entradasAtuais = etapas.map(function(e, i){
+        var existentesEnc = Array.isArray(arr[idx].entradas) ? arr[idx].entradas.filter(function(en){
+          var tp = String((en && en.tipo) || "").toLowerCase();
+          return tp.indexOf("remocao_volante") === -1 &&
+                 tp.indexOf("atribuicao_volante") === -1 &&
+                 tp.indexOf("status_") !== 0 &&
+                 tp !== "reabertura";
+        }) : [];
+        var baseEnc1 = (cicloChamadoAtual === 2) ? existentesEnc.slice(0, 6) : [];
+        var novasEnc = etapas.map(function(e, i){
+          var numReal = e.numero || ((cicloChamadoAtual === 2) ? (7 + i) : (i + 1));
           return {
-            numero: i + 1,
-            ciclo: (i + 1) > 6 ? 2 : 1,
-            tipo: e.nome,
+            numero: numReal,
+            ciclo: numReal > 6 ? 2 : 1,
+            tipo: e.nome || NOMES_ETAPAS[numReal - 1],
             volante: $("tecnicoNome").value,
             local: $("lojaNome").value,
             usuario: $("tecnicoNome").value,
@@ -586,6 +613,7 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
             origem: e.origem
           };
         });
+        var entradasAtuais = baseEnc1.concat(novasEnc);
         var cicloEnc = entradasAtuais.some(function(x){ return x.ciclo === 2; }) ? 2 : 1;
         var jaTeveEncerramento = Boolean(arr[idx].encerradoEm || arr[idx].validadoPor);
         arr[idx].entradas = entradasAtuais;
@@ -867,7 +895,8 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
       var atenEl = $("atendenteNome");
       var obsEl = $("obsEnc");
       var msgEl = $("msg");
-      if (ch && (ch.situacaoFinal || ch.validadoPor || ch.obsEncerramento || ch.assinaturaDataUrl)){
+      var emReabertura = ch && (Number(ch.ciclo || 1) >= 2 || Number(ch.reaberturasUsadas || 0) >= 1) && ch.status !== "concluido";
+      if (ch && !emReabertura && (ch.situacaoFinal || ch.validadoPor || ch.obsEncerramento || ch.assinaturaDataUrl)){
         if (sitEl) sitEl.value = ch.situacaoFinal || "SOLUCIONADO";
         if (atenEl) atenEl.value = ch.validadoPor || "";
         if (obsEl) obsEl.value = ch.obsEncerramento || "";
@@ -901,6 +930,7 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
       $("baseNome").value = (base && base.nome) || chamadoTec.baseNome || "Matriz";
       aplicarDadosEncerramento(chamadoTec);
 
+      cicloChamadoAtual = (Number(chamadoTec.ciclo || 1) >= 2 || Number(chamadoTec.reaberturasUsadas || 0) >= 1) ? 2 : 1;
       if (Array.isArray(chamadoTec.entradas) && chamadoTec.entradas.length){
         var uteis = chamadoTec.entradas.filter(function(en){
           var tp = String((en && en.tipo) || "").toLowerCase();
@@ -909,10 +939,15 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
                  tp.indexOf("status_") !== 0 &&
                  tp !== "reabertura";
         });
-        etapas = uteis.slice(0, 12).map(function(en, i){
+        totalEtapasHistorico = Math.min(uteis.length, 12);
+        var sliceUteis = (cicloChamadoAtual === 2 && chamadoTec.status !== "concluido")
+          ? uteis.slice(6, 12)
+          : uteis.slice(0, 12);
+        etapas = sliceUteis.map(function(en, i){
+          var numReal = (cicloChamadoAtual === 2 && chamadoTec.status !== "concluido") ? (7 + i) : (i + 1);
           return {
-            numero: i + 1,
-            nome: nomeEtapaLimpo(en.tipo, i),
+            numero: numReal,
+            nome: nomeEtapaLimpo(en.tipo, numReal - 1),
             dataHora: en.dataHora || "",
             lat: (typeof en.lat === "number" && !(String($("lojaNome").value || "").toLowerCase().indexOf("copacabana") === -1 && en.lat > -23.05)) ? en.lat : coordReferencia()[0],
             lng: (typeof en.lng === "number" && !(String($("lojaNome").value || "").toLowerCase().indexOf("copacabana") === -1 && en.lng > -44.0)) ? en.lng : coordReferencia()[1],
@@ -920,13 +955,18 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
           };
         });
       } else {
+        totalEtapasHistorico = 0;
         etapas = [];
       }
+
+      var etapasExibidas = (cicloChamadoAtual === 2 && chamadoTec.status !== "concluido")
+        ? Math.min(12, 6 + etapas.length)
+        : etapas.length;
 
       $("bannerChamado").textContent =
         "Chamado vinculado: Ticket #" + (chamadoTec.ticket || chamadoTec.id) +
         " • Status: " + (chamadoTec.status || "-") +
-        " • Ciclo: " + (chamadoTec.ciclo || 1) + "/2 (" + etapas.length + "/12 etapas)" +
+        " • Ciclo: " + cicloChamadoAtual + "/2 (" + etapasExibidas + "/12 etapas)" +
         " • Loja: " + ($("lojaNome").value || "-") +
         " • Base: " + ($("baseNome").value || "-");
     } else {
