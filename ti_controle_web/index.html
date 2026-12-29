@@ -71,11 +71,13 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
 
   <section class="card no-print">
     <div class="grid">
-      <div><label for="ticketNum">Número do chamado</label><input id="ticketNum" value="0265651059156016"></div>
-      <div><label for="tecnicoNome">Técnico / Volante</label><input id="tecnicoNome" value="Vitoria"></div>
-      <div><label for="baseNome">Base de origem</label><input id="baseNome" value="Matriz"></div>
-      <div><label for="lojaNome">Loja de destino</label><input id="lojaNome" value="Vila Guilherme"></div>
+      <div><label for="atalhoTec">Atalho de cadastro (opcional)</label><select id="atalhoTec"><option value="">Selecionar volante...</option></select></div>
+      <div><label for="ticketNum">Número do chamado (16 dígitos)</label><input id="ticketNum" placeholder="Carregando automático..."></div>
+      <div><label for="tecnicoNome">Nome do técnico</label><input id="tecnicoNome" placeholder="Volante"></div>
+      <div><label for="baseNome">Base de origem</label><input id="baseNome" placeholder="Base"></div>
+      <div><label for="lojaNome">Loja de destino</label><input id="lojaNome" placeholder="Loja"></div>
     </div>
+    <div id="bannerChamado" style="margin-top:10px;padding:10px 12px;border-radius:8px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-size:12.5px"></div>
 
     <div class="actions">
       <button type="button" class="teal" id="btnRegistrarEtapa">Registrar próxima etapa (GPS)</button>
@@ -452,8 +454,83 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     window.print();
   });
 
-  renderLista();
-  renderMapa();
+  function lerJson(chave, padrao){
+    try { return JSON.parse(localStorage.getItem(chave) || JSON.stringify(padrao)); } catch(e){ return padrao; }
+  }
+
+  function carregarAtalhosEVincular(forcarTecId){
+    var tecs = lerJson("ti_controle_tecnicos_v4", []);
+    var chamados = lerJson("ti_controle_chamados_v4", []);
+    var lojas = lerJson("ti_controle_lojas_v4", []);
+    var bases = lerJson("ti_controle_bases_v4", []);
+
+    var sel = $("atalhoTec");
+    var atualId = forcarTecId || (sel && sel.value) || "";
+
+    var ativo = chamados.find(function(c){ return c.status !== "concluido" && c.volanteId; }) ||
+                chamados.find(function(c){ return c.status !== "concluido"; }) ||
+                chamados[0] || null;
+
+    if (!atualId && ativo && ativo.volanteId) atualId = String(ativo.volanteId);
+
+    if (sel){
+      sel.innerHTML = '<option value="">Selecionar volante...</option>' + tecs.map(function(t){
+        var marcado = String(t.id) === String(atualId) ? ' selected' : '';
+        return '<option value="' + esc(t.id) + '"' + marcado + '>' + esc(t.nome) + '</option>';
+      }).join("");
+    }
+
+    var tec = tecs.find(function(t){ return String(t.id) === String(atualId); }) || null;
+    var chamadoTec = (tec && chamados.find(function(c){ return String(c.volanteId) === String(tec.id) && c.status !== "concluido"; })) ||
+                     (tec && chamados.find(function(c){ return String(c.volanteId) === String(tec.id); })) ||
+                     ativo;
+
+    if (tec) $("tecnicoNome").value = tec.nome || "";
+    if (chamadoTec){
+      $("ticketNum").value = chamadoTec.ticket || chamadoTec.id || "";
+      var loja = lojas.find(function(l){ return String(l.id) === String(chamadoTec.lojaId); });
+      var base = bases.find(function(b){ return String(b.id) === String((loja && loja.baseId) || chamadoTec.baseId); });
+      $("lojaNome").value = (loja && loja.nome) || chamadoTec.lojaNome || "";
+      $("baseNome").value = (base && base.nome) || chamadoTec.baseNome || "Matriz";
+
+      if (Array.isArray(chamadoTec.entradas) && chamadoTec.entradas.length){
+        etapas = chamadoTec.entradas.map(function(en, i){
+          return {
+            numero: en.numero || (i + 1),
+            nome: en.tipo || NOMES_ETAPAS[i] || ("Evento #" + (i + 1)),
+            dataHora: en.dataHora || "",
+            lat: (typeof en.lat === "number") ? en.lat : coordReferencia()[0],
+            lng: (typeof en.lng === "number") ? en.lng : coordReferencia()[1],
+            origem: en.origem || "registro"
+          };
+        });
+      }
+
+      $("bannerChamado").textContent =
+        "Chamado vinculado: Ticket #" + (chamadoTec.ticket || chamadoTec.id) +
+        " • Status: " + (chamadoTec.status || "-") +
+        " • Ciclo: " + (chamadoTec.ciclo || 1) + "/2 (" + etapas.length + "/12 etapas)" +
+        " • Loja: " + ($("lojaNome").value || "-") +
+        " • Base: " + ($("baseNome").value || "-");
+    } else {
+      $("bannerChamado").textContent = "Nenhum chamado ativo encontrado no localStorage.";
+    }
+
+    renderLista();
+    renderMapa();
+  }
+
+  $("atalhoTec").addEventListener("change", function(){
+    carregarAtalhosEVincular(this.value);
+  });
+
+  window.addEventListener("storage", function(e){
+    if (e.key === "ti_controle_chamados_v4" || e.key === "ti_controle_tecnicos_v4") {
+      carregarAtalhosEVincular();
+    }
+  });
+
+  carregarAtalhosEVincular();
 })();
 </script>
 </body>
