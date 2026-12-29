@@ -149,40 +149,69 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     "paulista": [-23.5614, -46.6559],
     "vila maria": [-23.5142, -46.5917],
     "vila guilherme": [-23.5204, -46.6186],
+    "santana": [-23.5025, -46.6248],
+    "tucuruvi": [-23.4806, -46.6033],
     "sao paulo": [-23.5505, -46.6333],
     "são paulo": [-23.5505, -46.6333],
     "matriz": [-23.5489, -46.6388],
     "centro": [-23.5489, -46.6388]
   };
 
-  function hashOffset(texto){
-    var h = 0;
-    for (var i = 0; i < texto.length; i++) h = (h * 31 + texto.charCodeAt(i)) % 1000;
-    return [((h % 21) - 10) * 0.0025, ((Math.floor(h / 21) % 21) - 10) * 0.0025];
+  function lerCoordsCadastro(nome){
+    try {
+      var custom = JSON.parse(localStorage.getItem("ti_controle_coords_v4") || "{}");
+      var key = String(nome || "").trim().toLowerCase();
+      if (custom && custom[key] && typeof custom[key].lat === "number" && typeof custom[key].lng === "number") {
+        return [custom[key].lat, custom[key].lng];
+      }
+    } catch(e){}
+    var listas = [ler(LOJAS_KEY), ler(BASES_KEY)];
+    var alvo = String(nome || "").trim().toLowerCase();
+    for (var l = 0; l < listas.length; l++) {
+      var arr = listas[l] || [];
+      for (var i = 0; i < arr.length; i++) {
+        var item = arr[i];
+        var n = String((item && (item.nome || item.local)) || "").trim().toLowerCase();
+        if (alvo && n && (n === alvo || n.indexOf(alvo) !== -1 || alvo.indexOf(n) !== -1)) {
+          var lat = Number(item.lat != null ? item.lat : (item.latitude != null ? item.latitude : (item.coords && item.coords.lat)));
+          var lng = Number(item.lng != null ? item.lng : (item.longitude != null ? item.longitude : (item.coords && item.coords.lng)));
+          if (isFinite(lat) && isFinite(lng)) return [lat, lng];
+        }
+      }
+    }
+    return null;
   }
 
-  function resolverCoordenadas(local, entrada){
-    if (entrada && typeof entrada.lat === "number" && typeof entrada.lng === "number") {
-      return { lat: entrada.lat, lng: entrada.lng, aproximado: false };
+  function resolverCoordenadas(local, entrada, aplicarJitter){
+    if (entrada) {
+      var eLat = Number(entrada.lat != null ? entrada.lat : (entrada.latitude != null ? entrada.latitude : (entrada.coords && entrada.coords.lat)));
+      var eLng = Number(entrada.lng != null ? entrada.lng : (entrada.longitude != null ? entrada.longitude : (entrada.coords && entrada.coords.lng)));
+      if (isFinite(eLat) && isFinite(eLng)) {
+        return { lat: eLat, lng: eLng, aproximado: false };
+      }
+    }
+    var cadastrado = lerCoordsCadastro(local);
+    if (cadastrado) {
+      return { lat: cadastrado[0], lng: cadastrado[1], aproximado: false };
     }
     var txt = String(local || "").toLowerCase();
     var chaves = Object.keys(COORD_CONHECIDAS);
     for (var i = 0; i < chaves.length; i++) {
       if (txt.indexOf(chaves[i]) !== -1) {
         var base = COORD_CONHECIDAS[chaves[i]];
-        var off = hashOffset(txt);
-        return { lat: base[0] + off[0], lng: base[1] + off[1], aproximado: true };
+        var jLat = aplicarJitter ? ((i % 2 === 0 ? 1 : -1) * 0.0003) : 0;
+        var jLng = aplicarJitter ? 0.0003 : 0;
+        return { lat: base[0] + jLat, lng: base[1] + jLng, aproximado: true };
       }
     }
-    var off2 = hashOffset(txt || "padrao");
-    return { lat: -23.5505 + off2[0], lng: -46.6333 + off2[1], aproximado: true };
+    return { lat: -23.5505, lng: -46.6333, aproximado: true };
   }
 
   function montarPontosMapa(c, lojaNome){
     var pontos = [];
     if (c.rastroLocais && c.rastroLocais.length) {
       c.rastroLocais.forEach(function(r, idx){
-        var coord = resolverCoordenadas(r.local, r);
+        var coord = resolverCoordenadas(r.local, r, idx > 0);
         pontos.push({
           ordem: idx + 1,
           ciclo: r.ciclo || 1,
@@ -198,7 +227,7 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     } else if (c.entradas && c.entradas.length) {
       c.entradas.forEach(function(en, idx){
         var loc = en.local && en.local !== "-" ? en.local : lojaNome;
-        var coord = resolverCoordenadas(loc, en);
+        var coord = resolverCoordenadas(loc, en, idx > 0);
         pontos.push({
           ordem: idx + 1,
           ciclo: en.ciclo || 1,
@@ -212,7 +241,7 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
         });
       });
     } else if (lojaNome && lojaNome !== "-") {
-      var coordDestino = resolverCoordenadas(lojaNome, c);
+      var coordDestino = resolverCoordenadas(lojaNome, c, false);
       pontos.push({
         ordem: 1,
         ciclo: c.ciclo || 1,
@@ -270,12 +299,12 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
         "<strong>#" + p.ordem + " • " + esc(p.local) + "</strong><br>" +
         "Ciclo " + p.ciclo + "/2 • " + esc(p.tipo) + "<br>" +
         "Volante: " + esc(p.volante) + "<br>" +
-        esc(p.dataHora) + (p.aproximado ? "<br><em>Coordenada estimada por referência</em>" : "")
+        esc(p.dataHora) + (p.aproximado ? "<br><em>Referência de bairro/cadastro (sem GPS exato)</em>" : "")
       );
       coordsLinha.push([p.lat, p.lng]);
     });
 
-    var destCoord = resolverCoordenadas(lojaNome, c);
+    var destCoord = resolverCoordenadas(lojaNome, c, false);
     L.circleMarker([destCoord.lat, destCoord.lng], {
       radius: 10,
       color: "#ffffff",
@@ -986,4 +1015,4 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
 })();
 </script>
 </body>
-</html
+</html>
