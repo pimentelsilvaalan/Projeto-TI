@@ -236,6 +236,42 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
     return nome.indexOf("(folga)") !== -1 || nome.indexOf("folga") !== -1;
   }
 
+  function obterChavesLojasPermitidas(tec, lojas){
+    var chaves = {};
+    if (!tec || !Array.isArray(tec.lojasPermitidasIds)) return chaves;
+    tec.lojasPermitidasIds.forEach(function(id){
+      var raw = String(id || "").trim();
+      if (!raw) return;
+      chaves["id:" + norm(raw)] = true;
+      chaves["nome:" + norm(raw)] = true;
+      var lj = (lojas || []).find(function(x){
+        return x && (String(x.id) === raw || norm(x.codigo) === norm(raw) || norm(x.nome) === norm(raw));
+      });
+      if (lj) {
+        if (lj.id) chaves["id:" + norm(lj.id)] = true;
+        if (lj.codigo) chaves["cod:" + norm(lj.codigo)] = true;
+        if (lj.nome) chaves["nome:" + norm(lj.nome)] = true;
+      }
+    });
+    return chaves;
+  }
+
+  function tecnicoPodeAtenderLoja(tec, chamado, lojas){
+    if (!tec || tec._fallback) return true;
+    var perms = tec.lojasPermitidasIds;
+    if (!Array.isArray(perms) || perms.length === 0) return false;
+    var chaves = obterChavesLojasPermitidas(tec, lojas);
+    var lojaId = chamado && chamado.lojaId ? "id:" + norm(chamado.lojaId) : "";
+    var lojaCod = chamado && chamado.lojaCodigo ? "cod:" + norm(chamado.lojaCodigo) : "";
+    var lojaNome = chamado && chamado.lojaNome ? "nome:" + norm(chamado.lojaNome) : "";
+    if (!lojaId && !lojaCod && !lojaNome) return true;
+    return !!(
+      (lojaId && chaves[lojaId]) ||
+      (lojaCod && chaves[lojaCod]) ||
+      (lojaNome && chaves[lojaNome])
+    );
+  }
+
   function obterListaTecnicosComFallback(){
     var tecs = ler(TEC_KEY);
     var lista = Array.isArray(tecs) ? tecs.slice() : [];
@@ -324,24 +360,17 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
 
   function buscarEAssumirChamadoAbertoSemVolante(tec, lojas){
     if (!tec || tecnicoEstaDeFolga(tec)) return null;
+    if (!tec._fallback && (!Array.isArray(tec.lojasPermitidasIds) || tec.lojasPermitidasIds.length === 0)) {
+      return null;
+    }
     var chamados = ler(CHAMADOS_KEY);
-    var nomesPermitidos = (tec.lojasPermitidasIds || []).map(function(id){
-      var lj = lojas.find(function(x){ return String(x.id) === String(id); });
-      return norm(lj ? lj.nome : id);
-    });
 
     var idx = chamados.findIndex(function(c){
       if (!c) return false;
       var semVolante = !c.volanteId && !String(c.volanteNome || "").trim();
       if (c.status !== "aberto" || !semVolante) return false;
-      if (nomesPermitidos.length && c.lojaNome && nomesPermitidos.indexOf(norm(c.lojaNome)) === -1) return false;
-      return true;
+      return tecnicoPodeAtenderLoja(tec, c, lojas);
     });
-    if (idx === -1) {
-      idx = chamados.findIndex(function(c){
-        return c && c.status === "aberto" && !c.volanteId && !String(c.volanteNome || "").trim();
-      });
-    }
     if (idx === -1) return null;
 
     var meta = obterCicloMeta(chamados[idx]);
@@ -441,9 +470,9 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
     }
   }
 
-  function renderFechamento(chamado){
+  function renderFechamento(chamado, lojaBloqueada){
     var painel = $("painelFechamento");
-    if (!chamado) {
+    if (!chamado || lojaBloqueada) {
       painel.style.display = "none";
       return;
     }
@@ -451,7 +480,7 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
     painel.style.display = meta.aguardandoEncerramento ? "block" : "none";
   }
 
-  function renderEtapas(chamado, emFolga){
+  function renderEtapas(chamado, emFolga, lojaBloqueada){
     var registros = (chamado && Array.isArray(chamado.etapas)) ? chamado.etapas.slice(0, MAX_ETAPAS) : [];
     var meta = obterCicloMeta(chamado);
     var inicio = chamado ? meta.inicio : 0;
@@ -469,6 +498,11 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
     var btn = $("btnEtapa");
     if (emFolga) {
       btn.textContent = "Técnico em folga (bloqueado)";
+      btn.disabled = true;
+      return;
+    }
+    if (lojaBloqueada) {
+      btn.textContent = "Loja não permitida para este técnico";
       btn.disabled = true;
       return;
     }
@@ -492,6 +526,7 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
   function aplicarEstadoTela(chamado, tec, autoAssumido){
     var alerta = $("alertaChamado");
     var emFolga = tecnicoEstaDeFolga(tec);
+    var lojas = ler(LOJAS_KEY);
 
     if (emFolga) {
       chamadoVinculadoId = null;
@@ -499,8 +534,8 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
       alerta.className = "alerta err";
       alerta.style.display = "block";
       alerta.textContent = "Técnico em folga/indisponível: não é permitido iniciar ou registrar etapas.";
-      renderEtapas(null, true);
-      renderFechamento(null);
+      renderEtapas(null, true, false);
+      renderFechamento(null, false);
       renderMapa(null);
       return;
     }
@@ -509,8 +544,8 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
       chamadoVinculadoId = null;
       bloquearCamposIdentificacao(!!tec);
       alerta.style.display = "none";
-      renderEtapas(null, false);
-      renderFechamento(null);
+      renderEtapas(null, false, false);
+      renderFechamento(null, false);
       renderMapa(null);
       return;
     }
@@ -521,7 +556,22 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
     if (chamado.lojaNome) $("lojaDestino").value = chamado.lojaNome;
     bloquearCamposIdentificacao(true);
 
+    var lojaPermitida = tecnicoPodeAtenderLoja(tec, chamado, lojas);
     var meta = obterCicloMeta(chamado);
+
+    if (!lojaPermitida) {
+      alerta.className = "alerta err";
+      alerta.style.display = "block";
+      alerta.textContent =
+        "Bloqueado: o chamado #" + (chamado.ticket || chamado.id) +
+        " pertence à loja \"" + (chamado.lojaNome || "-") +
+        "\", que não está cadastrada nas lojas permitidas de " + (tec && tec.nome ? tec.nome : "este técnico") +
+        ". Corrija o despacho no painel do administrador.";
+      renderEtapas(chamado, false, true);
+      renderFechamento(chamado, true);
+      renderMapa(chamado);
+      return;
+    }
 
     alerta.className = meta.aguardandoEncerramento ? "alerta" : "alerta ok";
     alerta.style.display = "block";
@@ -534,8 +584,8 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
       " • Base: " + (chamado.baseNome || "-") +
       (chamado.contatoLoja ? " • Contato: " + chamado.contatoLoja : "");
 
-    renderEtapas(chamado, false);
-    renderFechamento(chamado);
+    renderEtapas(chamado, false, false);
+    renderFechamento(chamado, false);
     renderMapa(chamado);
   }
 
@@ -608,10 +658,24 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
       return;
     }
 
+    var lojas = ler(LOJAS_KEY);
     var nome = $("nomeTecnico").value.trim();
     var ticket = $("numeroChamado").value.replace(/\D/g, "");
     if (!nome) { setMsg("Informe o nome do técnico.", true); return; }
     if (ticket.length !== 16) { setMsg("Informe um número de chamado com 16 dígitos.", true); return; }
+
+    var chamadoExistente = buscarChamadoAtivo(tec, nome);
+    if (chamadoExistente && !tecnicoPodeAtenderLoja(tec, chamadoExistente, lojas)) {
+      setMsg("Operação bloqueada: a loja do chamado não está nas lojas permitidas deste técnico.", true);
+      aplicarEstadoTela(chamadoExistente, tec, false);
+      return;
+    }
+
+    var lojaInformada = $("lojaDestino").value.trim();
+    if (lojaInformada && !tecnicoPodeAtenderLoja(tec, { lojaNome: lojaInformada }, lojas)) {
+      setMsg("Operação bloqueada: \"" + lojaInformada + "\" não está cadastrada nas lojas permitidas deste técnico.", true);
+      return;
+    }
 
     setMsg("Obtendo localização...");
     obterPosicaoComFallback().then(function(geo){
@@ -632,7 +696,7 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
           volanteId: (tec && !tec._fallback) ? tec.id : "",
           volanteNome: nome,
           baseNome: $("baseOrigem").value.trim(),
-          lojaNome: $("lojaDestino").value.trim(),
+          lojaNome: lojaInformada,
           status: "em_atendimento",
           cicloAtual: 1,
           aberturaEm: new Date().toLocaleString("pt-BR"),
@@ -642,6 +706,12 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
       }
 
       var ch = chamados[idx];
+      if (!tecnicoPodeAtenderLoja(tec, ch, lojas)) {
+        setMsg("Operação bloqueada: a loja do chamado não está nas lojas permitidas deste técnico.", true);
+        aplicarEstadoTela(ch, tec, false);
+        return;
+      }
+
       ch.etapas = Array.isArray(ch.etapas) ? ch.etapas.slice(0, MAX_ETAPAS) : [];
       var meta = obterCicloMeta(ch);
       ch.cicloAtual = meta.ciclo;
@@ -710,9 +780,9 @@ canvas#canvasAssinatura{display:block;width:100%;height:150px;cursor:crosshair}
       ]);
     });
     var csv = "\uFEFF" + linhas.map(function(r){
-  return r.map(function(v){ return '"' + String(v).replace(/"/g, '""') + '"'; }).join(";");
-}).join("\n");
-var blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      return r.map(function(v){ return '"' + String(v).replace(/"/g, '""') + '"'; }).join(";");
+    }).join("\n");
+    var blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     var url = URL.createObjectURL(blob);
     var a = document.createElement("a");
     a.href = url;
@@ -990,7 +1060,7 @@ var blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
       "Ticket #" + esc(ch.ticket || ch.id) + " • Ciclo " + meta.ciclo + "/" + MAX_CICLOS + " • Situação: <strong>" + esc(situacao.toUpperCase()) + "</strong><br>" +
       "Validado por: " + esc(resp) + " • Data/Hora: " + esc(ch.encerradoEm);
 
-    renderEtapas(ch, false);
+    renderEtapas(ch, false, false);
     renderMapa(ch);
   }
 
@@ -1014,14 +1084,14 @@ var blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     assinaturaTemTraco = false;
     bloquearCamposIdentificacao(false);
     setMsg("");
-    renderEtapas(null, false);
+    renderEtapas(null, false, false);
     renderMapa(null);
   }
 
   function iniciar(){
     popularTecnicos();
     configurarAssinatura();
-    renderEtapas(null, false);
+    renderEtapas(null, false, false);
     renderMapa(null);
 
     var sessao = lerSessao();
