@@ -19,19 +19,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Job 1: prepara o artifact
   build:
     runs-on: ubuntu-latest
     steps:
       - name: Baixar projeto
         uses: actions/checkout@v4
 
-      - name: Preparar portal
+      - name: Preparar artefato web
+        run: |
+          rm -rf _site
+          mkdir -p _site
+          cp -R ti_controle_web/. _site/
+          ls -lh _site/index.html _site/volante-boot.js _site/historico.html
+
+      - name: Configurar GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Enviar artefato do Pages
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ti_controle_web
+          path: _site
 
-  # Job 2: faz o deploy
   deploy:
     needs: build
     runs-on: ubuntu-latest
@@ -39,6 +47,6 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Publicar portal
+      - name: Publicar no GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
