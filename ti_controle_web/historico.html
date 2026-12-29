@@ -273,3 +273,134 @@ button:disabled{opacity:.55;cursor:not-allowed}
       var atual = filtrados.find(function(c){ return String(c.id || c.ticket) === selecionadoId; }) || filtrados[0];
       selecionar(atual);
     } catch(e){
+      mostrarErro(e && e.message ? e.message : "Falha ao renderizar o histórico.");
+      $("listaHistorico").innerHTML = "<p style='color:#b91c1c'>Não foi possível carregar o histórico.</p>";
+      selecionar(null);
+    }
+  }
+
+  function exportarCsv(){
+    var filtrados = obterFiltrados();
+    var linhas = [["ticket", "volante", "base", "loja", "status", "resultado", "data_hora", "etapas"]];
+    filtrados.forEach(function(c){
+      var fech = c.fechamento || {};
+      var etapas = Array.isArray(c.etapas) ? c.etapas : [];
+      linhas.push([
+        c.ticket || c.id || "",
+        c.volanteNome || c.tecnicoNome || "",
+        c.baseNome || "",
+        c.lojaNome || "",
+        c.status || "",
+        fech.situacao || "",
+        fech.dataHora || c.aberturaEm || "",
+        etapas.length
+      ]);
+    });
+    var csv = linhas.map(function(r){
+      return r.map(function(v){ return '"' + String(v || "").replace(/"/g, '""') + '"'; }).join(";");
+    }).join("\n");
+    var blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "historico_volante.csv";
+    a.click();
+  }
+
+  function imprimirPdfSelecionado(){
+    var filtrados = obterFiltrados();
+    var c = filtrados.find(function(x){ return String(x.id || x.ticket) === selecionadoId; });
+    if (!c) return;
+    var fech = c.fechamento || {};
+    var etapas = Array.isArray(c.etapas) ? c.etapas : [];
+    var win = window.open("", "_blank");
+    if (!win) return;
+    var linhasEtapas = etapas.map(function(e, i){
+      return "<li>#" + (i + 1) + " • " + esc(e.tipo || e.acao || "evento") + " • " + esc(e.local || "-") + " • " + esc(e.dataHora || "-") + "</li>";
+    }).join("");
+    win.document.write(
+      "<!DOCTYPE html><html lang='pt-BR'><head><meta charset='UTF-8'><title>Ticket " + esc(c.ticket || c.id) + "</title>" +
+      "<style>body{font-family:Arial,sans-serif;padding:24px;color:#1e293b}h1{color:#123b66;font-size:20px}</style></head><body>" +
+      "<h1>Comprovante de Atendimento — Ticket #" + esc(c.ticket || c.id) + "</h1>" +
+      "<p><strong>Volante:</strong> " + esc(c.volanteNome || "-") + "</p>" +
+      "<p><strong>Base → Loja:</strong> " + esc(c.baseNome || "-") + " → " + esc(c.lojaNome || "-") + "</p>" +
+      "<p><strong>Resultado:</strong> " + esc(fech.situacao || c.status || "-") + "</p>" +
+      "<p><strong>Finalizado em:</strong> " + esc(fech.dataHora || "-") + "</p>" +
+      "<p><strong>Observação:</strong> " + esc(fech.observacao || c.observacoes || "-") + "</p>" +
+      "<h3>Etapas (" + etapas.length + ")</h3><ul>" + (linhasEtapas || "<li>Sem etapas registradas</li>") + "</ul>" +
+      (fech.assinaturaDataUrl ? "<h3>Assinatura</h3><img src='" + fech.assinaturaDataUrl + "' style='max-width:300px;border:1px solid #cbd5e1'>" : "") +
+      "</body></html>"
+    );
+    win.document.close();
+    win.focus();
+    win.print();
+  }
+
+  // Tornar o histórico exclusivo para o volante verificar os chamados atendidos por ele
+  var oldPertence = pertenceAoVolanteLogado;
+  pertenceAoVolanteLogado = function(c, sessao){
+    if (oldPertence(c, sessao)) return true;
+    var nomesAlvo = [norm(sessao.nome), norm(sessao.usuario)].filter(Boolean);
+    if (!nomesAlvo.length) return false;
+    var etapas = Array.isArray(c.etapas) ? c.etapas : [];
+    var entradas = Array.isArray(c.entradas) ? c.entradas : [];
+    var todos = etapas.concat(entradas);
+    var campos = [c.atendimentoEtapa1, c.atendimentoEtapa2, c.volanteEtapa1, c.volanteEtapa2, c.tecnico, c.tecnicoNome, c.volanteNome];
+    if (campos.some(function(v){ return nomesAlvo.indexOf(norm(v)) !== -1; })) return true;
+    return todos.some(function(ev){
+      if (!ev || typeof ev !== "object") return false;
+      return nomesAlvo.indexOf(norm(ev.volante || ev.volanteNome || ev.tecnico)) !== -1;
+    });
+  };
+
+  var oldFiltrados = obterFiltrados;
+  obterFiltrados = function(){
+    var sessao = lerSessao() || {};
+    var role = obterRoleEfetivo(sessao);
+    var termo = norm($("busca").value);
+    var ehVolante = role === "volante";
+
+    if (!ehVolante) {
+      $("subtituloPerfil").textContent = "Acesso restrito ao volante (somente seus chamados atendidos)";
+      return [];
+    }
+
+    $("subtituloPerfil").textContent = "Seus chamados encerrados (" + (sessao.nome || sessao.usuario || "Volante") + ")";
+    return obterRegistrosUnificados().filter(function(c){
+      var st = norm(c.status);
+      var encerrado = st === "concluido" || st === "concluído" || st === "encerrado" || !!c.fechamento;
+      if (!encerrado) return false;
+      if (!pertenceAoVolanteLogado(c, sessao)) return false;
+      if (!termo) return true;
+      var texto = [
+        c.ticket, c.volanteNome, c.lojaNome, c.baseNome, c.status,
+        c.atendimentoEtapa1, c.atendimentoEtapa2,
+        c.fechamento && c.fechamento.situacao,
+        c.fechamento && c.fechamento.observacao
+      ].join(" ").toLowerCase();
+      return texto.indexOf(termo) !== -1;
+    }).sort(function(a, b){
+      var da = (a.fechamento && a.fechamento.dataHora) || a.aberturaEm || "";
+      var db = (b.fechamento && b.fechamento.dataHora) || b.aberturaEm || "";
+      return String(db).localeCompare(String(da));
+    });
+  };
+
+  $("busca").addEventListener("input", render);
+  $("btnCsv").addEventListener("click", exportarCsv);
+  $("btnPdf").addEventListener("click", imprimirPdfSelecionado);
+  $("listaHistorico").addEventListener("click", function(e){
+    var item = e.target && e.target.closest ? e.target.closest(".item") : null;
+    if (!item) return;
+    selecionadoId = item.getAttribute("data-id");
+    render();
+  });
+
+  window.addEventListener("storage", function(e){
+    if (e.key === CHAMADOS_KEY || e.key === LEGACY_HIST_KEY) render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
