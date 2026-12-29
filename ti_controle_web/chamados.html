@@ -415,6 +415,24 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     return { ids: ids, nomes: nomes };
   }
 
+  function baseLojaCh(s){
+    return normalizarLojaCh(s)
+      .replace(/\([^)]*\)/g, " ")
+      .replace(/\b(loja|unidade|filial|atacadao|atacadão|mercado|pdv)\b/g, " ")
+      .replace(/\b\d+\b/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function tecnicoAtivoParaFilaCh(tec){
+    if (!tec) return false;
+    var st = String(tec.status || tec.situacao || "ativo").toLowerCase();
+    var pres = String(tec.presenca || "online").toLowerCase();
+    if (st === "inativo" || st === "bloqueado" || st === "afastado") return false;
+    if (pres === "folga" || pres === "inativo" || pres === "offline") return false;
+    return true;
+  }
+
   function tecnicoPodeAtenderChamadoCh(tec, chamado, lojas){
     if (!tec || !chamado) return false;
     var eleg = obterLojasDoTecnicoCh(tec, lojas);
@@ -422,9 +440,12 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     var cLojaId = String(chamado.lojaId || "").trim();
     var lojaObj = (lojas || []).find(function(l){ return String(l.id) === cLojaId; });
     var cLojaNome = normalizarLojaCh((lojaObj && lojaObj.nome) || chamado.lojaNome || chamado.loja || "");
+    var cBase = baseLojaCh(cLojaNome);
     if (cLojaId && eleg.ids.indexOf(cLojaId) !== -1) return true;
     if (cLojaNome && eleg.nomes.some(function(n){
-      return n === cLojaNome || n.indexOf(cLojaNome) !== -1 || cLojaNome.indexOf(n) !== -1;
+      var nb = baseLojaCh(n);
+      return n === cLojaNome ||
+        (nb && cBase && (nb === cBase || nb.indexOf(cBase) !== -1 || cBase.indexOf(nb) !== -1));
     })) return true;
     return false;
   }
@@ -789,11 +810,48 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     }
   }
 
+
+  function autoDespacharChamadosElegiveis(chamados, tecs, lojas){
+    var alterou = false;
+    var ocupados = {};
+    chamados.forEach(function(c){
+      if (c.status !== "concluido" && c.volanteId) {
+        ocupados[String(c.volanteId)] = true;
+      }
+    });
+
+    chamados.forEach(function(c){
+      if (c.status === "concluido") return;
+      if (c.volanteId) return;
+      var elegivel = tecs.find(function(t){
+        return tecnicoAtivoParaFilaCh(t) &&
+          !ocupados[String(t.id)] &&
+          tecnicoPodeAtenderChamadoCh(t, c, lojas);
+      });
+      if (elegivel) {
+        c.volanteId = elegivel.id;
+        c.volanteNome = elegivel.nome;
+        if (c.status === "aberto") c.status = "despachado";
+        if (c.ciclo === 1 && !c.atendimentoEtapa1) c.atendimentoEtapa1 = elegivel.nome;
+        if (c.ciclo >= 2) c.atendimentoEtapa2 = elegivel.nome;
+        elegivel.chamadoAtivoId = c.id;
+        ocupados[String(elegivel.id)] = true;
+        registrarEntrada(c, "atribuicao_volante", "Auto-despacho por elegibilidade de loja", elegivel.nome, c.localAtual || c.lojaNome || "-");
+        alterou = true;
+      }
+    });
+    return alterou;
+  }
+
   function render(){
     var chamados = ler(CHAMADOS_KEY).map(normalizarChamado);
     var tecs = ler(TEC_KEY);
     var bases = ler(BASES_KEY);
     var lojas = ler(LOJAS_KEY);
+    if (autoDespacharChamadosElegiveis(chamados, tecs, lojas)) {
+      gravar(CHAMADOS_KEY, chamados);
+      gravar(TEC_KEY, tecs);
+    }
 
     var st = $("filtroStatus").value;
     var q = String($("busca").value || "").trim().toLowerCase();
