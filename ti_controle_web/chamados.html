@@ -433,20 +433,55 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     return true;
   }
 
+  function coletarLojasTecnicoFlex(tec){
+    if (!tec) return [];
+    var out = [];
+    function pushVal(v){
+      if (v === undefined || v === null) return;
+      if (typeof v === "string" || typeof v === "number") {
+        var s = String(v).trim();
+        if (s) out.push(s);
+      } else if (typeof v === "object") {
+        [v.id, v.lojaId, v.nome, v.lojaNome, v.codigo, v.sigla, v.label].forEach(pushVal);
+      }
+    }
+    [
+      tec.lojas, tec.lojasPermitidas, tec.lojasIds, tec.lojaIds, tec.lojasIdsPermitidas,
+      tec.lojasCodigos, tec.unidades, tec.filiais, tec.lojaId, tec.lojaNome, tec.loja,
+      tec.lojaPermitida, tec.lojaPadrao, tec.lojasTexto
+    ].forEach(function(campo){
+      if (Array.isArray(campo)) campo.forEach(pushVal);
+      else pushVal(campo);
+    });
+    return out;
+  }
+
   function tecnicoPodeAtenderChamadoCh(tec, chamado, lojas){
     if (!tec || !chamado) return false;
     var eleg = obterLojasDoTecnicoCh(tec, lojas);
-    if (!eleg.ids.length && !eleg.nomes.length) return false;
+    var extras = coletarLojasTecnicoFlex(tec).map(normalizarLojaCh);
+    var todasNomes = (eleg.nomes || []).concat(extras).filter(Boolean);
+    var todasIds = (eleg.ids || []).concat(extras).filter(Boolean);
+
     var cLojaId = String(chamado.lojaId || "").trim();
     var lojaObj = (lojas || []).find(function(l){ return String(l.id) === cLojaId; });
     var cLojaNome = normalizarLojaCh((lojaObj && lojaObj.nome) || chamado.lojaNome || chamado.loja || "");
     var cBase = baseLojaCh(cLojaNome);
-    if (cLojaId && eleg.ids.indexOf(cLojaId) !== -1) return true;
-    if (cLojaNome && eleg.nomes.some(function(n){
+
+    // Se o técnico não tiver nenhuma loja cadastrada em nenhum campo, bloqueia
+    if (!todasIds.length && !todasNomes.length) return false;
+
+    if (cLojaId && todasIds.indexOf(cLojaId) !== -1) return true;
+
+    if (cLojaNome && todasNomes.some(function(n){
       var nb = baseLojaCh(n);
-      return n === cLojaNome ||
-        (nb && cBase && (nb === cBase || nb.indexOf(cBase) !== -1 || cBase.indexOf(nb) !== -1));
+      if (n === cLojaNome) return true;
+      if (nb && cBase && (nb === cBase || nb.indexOf(cBase) !== -1 || cBase.indexOf(nb) !== -1)) return true;
+      // Fallback para cadastro textual tipo "Vila Maria (060)" ou "Loja Paulista 101"
+      var tokensC = cBase.split(" ").filter(function(w){ return w.length >= 4; });
+      return tokensC.length > 0 && tokensC.every(function(w){ return n.indexOf(w) !== -1; });
     })) return true;
+
     return false;
   }
 
@@ -900,9 +935,13 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
         }
       });
 
-      var opcoesVolante = '<option value="">Sem volante atribuído</option>' + tecs.filter(function(t){
+      var elegiveisLista = tecs.filter(function(t){
         return tecnicoPodeAtenderChamadoCh(t, c, lojas) || String(t.id) === String(c.volanteId);
-      }).map(function(t){
+      });
+      var labelVazio = tecs.length
+        ? (elegiveisLista.length ? "Sem volante atribuído" : "Nenhum volante cadastrado para esta loja")
+        : "Nenhum técnico cadastrado";
+      var opcoesVolante = '<option value="">' + esc(labelVazio) + '</option>' + elegiveisLista.map(function(t){
         var pres = t.presenca || "online";
         var ocupadoTicket = ocupadosMap[String(t.id)];
         var elegivelLoja = tecnicoPodeAtenderChamadoCh(t, c, lojas);
