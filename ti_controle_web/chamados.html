@@ -140,6 +140,7 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
   var LOJAS_KEY = "ti_controle_lojas_v4";
   var MAX_EVENTOS = 12;
   var monitorTicketId = null;
+  var mapaTicketAtual = null;
   var mapaInstancia = null;
   var mapaCamadas = null;
 
@@ -236,10 +237,19 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     }
     if (!mapaInstancia) {
       mapaInstancia = L.map("mapaMonitor", { zoomControl: true }).setView([-23.5505, -46.6333], 12);
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      var tile = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
-        attribution: "&copy; OpenStreetMap"
-      }).addTo(mapaInstancia);
+        attribution: "&copy; OpenStreetMap",
+        crossOrigin: true
+      });
+      var tileErroCount = 0;
+      tile.on("tileerror", function(){
+        tileErroCount++;
+        if (tileErroCount >= 3 && $("mapaAvisoTiles")) {
+          $("mapaAvisoTiles").textContent = "Camada de rua indisponível no momento — exibindo marcações e rota em modo vetorial.";
+        }
+      });
+      tile.addTo(mapaInstancia);
       mapaCamadas = L.layerGroup().addTo(mapaInstancia);
     }
     mapaCamadas.clearLayers();
@@ -276,11 +286,16 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
 
     if (coordsLinha.length >= 2) {
       L.polyline(coordsLinha, { color: "#0f766e", weight: 3, dashArray: "6,6" }).addTo(mapaCamadas);
-      mapaInstancia.fitBounds(L.latLngBounds(coordsLinha).pad(0.25));
-    } else if (coordsLinha.length === 1) {
-      mapaInstancia.setView(coordsLinha[0], 14);
-    } else {
-      mapaInstancia.setView([destCoord.lat, destCoord.lng], 13);
+    }
+    if (mapaTicketAtual !== String(c.id)) {
+      mapaTicketAtual = String(c.id);
+      if (coordsLinha.length >= 2) {
+        mapaInstancia.fitBounds(L.latLngBounds(coordsLinha).pad(0.35), { maxZoom: 16 });
+      } else if (coordsLinha.length === 1) {
+        mapaInstancia.setView(coordsLinha[0], 15);
+      } else {
+        mapaInstancia.setView([destCoord.lat, destCoord.lng], 14);
+      }
     }
 
     setTimeout(function(){
@@ -428,7 +443,19 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     item.ciclo = ehCiclo2 ? 2 : 1;
     item.atendimentoEtapa1 = e1;
     item.atendimentoEtapa2 = e2;
-    item.rastroLocais = Array.isArray(item.rastroLocais) ? item.rastroLocais.slice() : [];
+    var rastroSalvo = Array.isArray(item.rastroLocais) ? item.rastroLocais.slice() : [];
+    if (!rastroSalvo.length && entradas.length) {
+      rastroSalvo = entradas.map(function(en){
+        return {
+          ciclo: en.ciclo || item.ciclo || 1,
+          volante: en.volante || item.volanteNome || "Sem volante",
+          local: en.local || item.localAtual || item.lojaNome || "-",
+          tipo: en.tipo || "evento",
+          dataHora: en.dataHora || "-"
+        };
+      });
+    }
+    item.rastroLocais = rastroSalvo;
     item.encerradoDefinitivo = Boolean(
       item.encerradoDefinitivo ||
       (item.status === "concluido" && (item.reaberturasUsadas >= 1 || eventosContados >= MAX_EVENTOS))
@@ -579,6 +606,7 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
           '<span><i class="dot-c2"></i> Ciclo 2 (reabertura)</span>' +
           '<span><i class="dot-dest"></i> Loja de destino</span>' +
         '</div>' +
+        '<div id="mapaAvisoTiles" style="font-size:11.5px;color:#b45309;margin-top:4px"></div>' +
       '</div>' +
       '<div class="route-box"><strong style="color:#123b66;display:block;margin-bottom:6px">Onde o colaborador passou (rastro)</strong>' + rastroLista + '</div>' +
       checkInHtml +
@@ -590,11 +618,13 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     monitorTicketId = id;
     $("modalMonitor").classList.add("open");
     $("modalMonitor").setAttribute("aria-hidden", "false");
+    ultimoHashMonitor = hashChamados(localStorage.getItem(CHAMADOS_KEY) || '');
     renderMonitorModal();
   }
 
   function fecharMonitor(){
     monitorTicketId = null;
+    mapaTicketAtual = null;
     if ($("modalMonitor")) {
       $("modalMonitor").classList.remove("open");
       $("modalMonitor").setAttribute("aria-hidden", "true");
@@ -936,12 +966,24 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
   if (canal) {
     canal.onmessage = function(){ render(); };
   }
+  var ultimoHashMonitor = "";
+  function hashChamados(txt){
+    var h = 0;
+    for (var i = 0; i < txt.length; i++) h = ((h << 5) - h + txt.charCodeAt(i)) | 0;
+    return String(h);
+  }
   setInterval(function(){
-    if (monitorTicketId) renderMonitorModal();
+    if (!monitorTicketId) return;
+    var raw = localStorage.getItem(CHAMADOS_KEY) || "";
+    var h = hashChamados(raw);
+    if (h !== ultimoHashMonitor) {
+      ultimoHashMonitor = h;
+      renderMonitorModal();
+    }
   }, 3000);
 
   render();
 })();
 </script>
 </body>
-</html>
+</html
