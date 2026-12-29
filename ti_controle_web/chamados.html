@@ -149,7 +149,7 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     "copacabana": [-22.9711, -43.1822],
     "paulista": [-23.5614, -46.6559],
     "vila maria": [-23.5142, -46.5917],
-    "vila guilherme": [-23.5204, -46.6186],
+    "vila guilherme": [-23.5168, -46.6155],
     "santana": [-23.5025, -46.6248],
     "tucuruvi": [-23.4806, -46.6033],
     "sao paulo": [-23.5505, -46.6333],
@@ -210,32 +210,29 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
 
   function montarPontosMapa(c, lojaNome){
     var pontos = [];
-    if (c.rastroLocais && c.rastroLocais.length) {
-      c.rastroLocais.forEach(function(r, idx){
-        var coord = resolverCoordenadas(r.local, r, idx > 0);
+    var fonte = (c.entradas && c.entradas.length) ? c.entradas : (c.rastroLocais || []);
+    var gpsBase = null;
+    for (var k = 0; k < fonte.length; k++) {
+      if (typeof fonte[k].lat === "number" && typeof fonte[k].lng === "number" && isFinite(fonte[k].lat) && isFinite(fonte[k].lng)) {
+        gpsBase = { lat: fonte[k].lat, lng: fonte[k].lng };
+        break;
+      }
+    }
+
+    if (fonte.length) {
+      fonte.forEach(function(item, idx){
+        var loc = item.local && item.local !== "-" ? item.local : lojaNome;
+        var coord = resolverCoordenadas(loc, item, idx > 0);
+        if (coord.aproximado && gpsBase) {
+          coord = { lat: gpsBase.lat, lng: gpsBase.lng, aproximado: true };
+        }
         pontos.push({
-          ordem: idx + 1,
-          ciclo: r.ciclo || 1,
-          local: r.local || lojaNome,
-          volante: r.volante || c.volanteNome || "Sem volante",
-          tipo: r.tipo || "deslocamento",
-          dataHora: r.dataHora || "-",
-          lat: coord.lat,
-          lng: coord.lng,
-          aproximado: coord.aproximado
-        });
-      });
-    } else if (c.entradas && c.entradas.length) {
-      c.entradas.forEach(function(en, idx){
-        var loc = en.local && en.local !== "-" ? en.local : lojaNome;
-        var coord = resolverCoordenadas(loc, en, idx > 0);
-        pontos.push({
-          ordem: idx + 1,
-          ciclo: en.ciclo || 1,
+          ordem: item.numero || (idx + 1),
+          ciclo: item.ciclo || 1,
           local: loc,
-          volante: en.volante || c.volanteNome || "Sem volante",
-          tipo: en.tipo || "evento",
-          dataHora: en.dataHora || "-",
+          volante: item.volante || c.volanteNome || "Sem volante",
+          tipo: item.tipo || "evento",
+          dataHora: item.dataHora || "-",
           lat: coord.lat,
           lng: coord.lng,
           aproximado: coord.aproximado
@@ -303,16 +300,21 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
       }
 
       var cor = p.ciclo >= 2 ? "#0f766e" : "#123b66";
+      var labelEv = rotuloEvento(p.tipo, idx + 1);
       var icone = L.divIcon({
         className: "evento-pin-wrap",
-        html: '<div style="width:24px;height:24px;border-radius:50%;background:' + cor + ';color:#fff;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:bold;font-family:Arial,sans-serif">' + (idx + 1) + '</div>',
-        iconSize: [24, 24],
-        iconAnchor: [12, 12]
+        html: '<div style="display:inline-flex;align-items:center;gap:4px;white-space:nowrap">' +
+          '<span style="width:24px;height:24px;border-radius:50%;background:' + cor + ';color:#fff;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:bold;font-family:Arial,sans-serif">' + (idx + 1) + '</span>' +
+          '<span style="background:rgba(18,59,102,.92);color:#fff;padding:2px 6px;border-radius:6px;font-size:10.5px;font-weight:bold;font-family:Arial,sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.25)">' + esc(labelEv) + '</span>' +
+        '</div>',
+        iconSize: [140, 26],
+        iconAnchor: [12, 13]
       });
 
       var marker = L.marker([latPlot, lngPlot], { icon: icone }).addTo(mapaCamadas);
       marker.bindPopup(
-        "<strong>Evento " + (idx + 1) + " • " + esc(p.local) + "</strong><br>" +
+        "<strong>" + esc(labelEv) + " (" + (idx + 1) + ")</strong><br>" +
+        "Local: " + esc(p.local) + "<br>" +
         "Ciclo " + p.ciclo + "/2 • " + esc(p.tipo) + "<br>" +
         "Volante: " + esc(p.volante) + "<br>" +
         esc(p.dataHora) + (p.aproximado ? "<br><em>Referência de bairro/cadastro (sem GPS exato)</em>" : "")
@@ -412,6 +414,20 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     return [];
   }
 
+  function rotuloEvento(tipo, numero){
+    var t = String(tipo || "").toLowerCase();
+    if (t.indexOf("saida_base") !== -1 || t.indexOf("saida da base") !== -1) return "1. Saída da Base";
+    if (t.indexOf("chegada_loja") !== -1 || t.indexOf("chegada na loja") !== -1) return "2. Chegada na Loja";
+    if (t.indexOf("inicio") !== -1 || t.indexOf("início") !== -1) return "3. Início do Atendimento";
+    if (t.indexOf("fim") !== -1 || t.indexOf("final") !== -1) return "4. Final do Atendimento";
+    if (t.indexOf("saida_loja") !== -1 || t.indexOf("saida da loja") !== -1) return "5. Saída da Loja";
+    if (t.indexOf("chegada_base") !== -1 || t.indexOf("chegada à base") !== -1 || t.indexOf("chegada a base") !== -1) return "6. Chegada à Base";
+    if (t.indexOf("reabert") !== -1) return "Reabertura (2ª etapa)";
+    if (t.indexOf("conclus") !== -1) return "Conclusão";
+    if (t.indexOf("checkin") !== -1) return "Check-in de rota";
+    return "Evento #" + numero;
+  }
+
   function normalizarChamado(c){
     var item = Object.assign({}, c);
     var rawHist = extrairHistoricoLegado(c);
@@ -429,6 +445,8 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
           detalhe: e
         };
       }
+      var eLat = (e.lat != null) ? Number(e.lat) : (e.latitude != null ? Number(e.latitude) : (e.coords && e.coords.lat != null ? Number(e.coords.lat) : null));
+      var eLng = (e.lng != null) ? Number(e.lng) : (e.longitude != null ? Number(e.longitude) : (e.coords && e.coords.lng != null ? Number(e.coords.lng) : null));
       return {
         numero: Number(e.numero || (idx + 1)),
         ciclo: Number(e.ciclo || (item.ciclo || 1)),
@@ -437,7 +455,10 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
         local: e.local || e.destino || e.loja || item.localAtual || item.lojaNome || "-",
         usuario: e.usuario || e.por || "demo.admin",
         dataHora: e.dataHora || e.data || e.timestamp || item.abertura || "-",
-        detalhe: e.detalhe || e.obs || e.descricao || ""
+        detalhe: e.detalhe || e.obs || e.descricao || "",
+        lat: (eLat != null && isFinite(eLat)) ? eLat : null,
+        lng: (eLng != null && isFinite(eLng)) ? eLng : null,
+        origem: e.origem || e.gpsOrigem || ""
       };
     });
 
@@ -496,7 +517,10 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
           volante: en.volante || item.volanteNome || "Sem volante",
           local: en.local || item.localAtual || item.lojaNome || "-",
           tipo: en.tipo || "evento",
-          dataHora: en.dataHora || "-"
+          dataHora: en.dataHora || "-",
+          lat: en.lat,
+          lng: en.lng,
+          origem: en.origem || ""
         };
       });
     }
@@ -607,8 +631,10 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     var rastroLista = c.rastroLocais.length
       ? c.rastroLocais.map(function(r){
           return '<div class="route-step"><div class="route-dot ' + (c.status === "concluido" ? "done" : "") + '"></div><div>' +
-            '<strong>' + esc(r.local) + '</strong> <span class="pill">ciclo ' + r.ciclo + '/2</span><br>' +
-            '<span style="color:#475569">Volante: ' + esc(r.volante) + ' • ' + esc(r.tipo) + ' • ' + esc(r.dataHora) + '</span>' +
+            '<strong>' + esc(rotuloEvento(r.tipo, 0)) + ' — ' + esc(r.local) + '</strong> <span class="pill">ciclo ' + r.ciclo + '/2</span><br>' +
+            '<span style="color:#475569">Volante: ' + esc(r.volante) + ' • ' + esc(r.dataHora) +
+              ((typeof r.lat === "number" && typeof r.lng === "number") ? ' • GPS: ' + r.lat.toFixed(5) + ', ' + r.lng.toFixed(5) : ' • GPS: -') +
+              (r.origem ? ' (' + esc(r.origem) + ')' : '') + '</span>' +
           '</div></div>';
         }).join("")
       : '<div style="color:#64748b;font-size:13px">Nenhum deslocamento registrado no rastro deste chamado ainda.</div>';
@@ -616,9 +642,11 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     var entradasHtml = c.entradas.length
       ? '<div class="entradas"><strong>Histórico completo de atendimento (' + c.entradas.length + '/' + MAX_EVENTOS + '):</strong><ul>' +
         c.entradas.map(function(en){
-          return '<li>#' + en.numero + ' • Ciclo ' + en.ciclo + ' • ' + esc(en.tipo) +
+          return '<li>#' + en.numero + ' • Ciclo ' + en.ciclo + ' • <strong>' + esc(rotuloEvento(en.tipo, en.numero)) + '</strong>' +
             ' • Local: ' + esc(en.local || "-") + ' • Volante: ' + esc(en.volante) +
             ' • Por: ' + esc(en.usuario) + ' • ' + esc(en.dataHora) +
+            ((typeof en.lat === "number" && typeof en.lng === "number") ? ' • GPS: ' + en.lat.toFixed(5) + ', ' + en.lng.toFixed(5) : ' • GPS: -') +
+            (en.origem ? ' (' + esc(en.origem) + ')' : '') +
             (en.detalhe ? ' — ' + esc(en.detalhe) : '') + '</li>';
         }).join("") + '</ul></div>'
       : '<div class="entradas"><strong>Histórico de atendimento:</strong> ' +
