@@ -85,6 +85,7 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
 (function(){
   var CHAMADOS_KEY = "ti_controle_chamados_v4";
   var TEC_KEY = "ti_controle_tecnicos_v4";
+  var LOJAS_KEY = "ti_controle_lojas_v4";
   var SESSAO_KEY = "ti_sessao_v4";
   var STATUS_ATIVOS = ["aberto", "despachado", "em_atendimento"];
   var STATUS_BLOQUEIO_TECNICO = ["folga", "ferias", "afastado", "inativo", "indisponivel"];
@@ -123,6 +124,48 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
     var nome = norm(tec.nome);
     if (STATUS_BLOQUEIO_TECNICO.indexOf(pres) !== -1) return true;
     return nome.indexOf("(folga)") !== -1 || nome.indexOf("folga") !== -1;
+  }
+
+  function obterChavesLojasPermitidas(tec, lojas){
+    var chaves = {};
+    var ids = Array.isArray(tec && tec.lojasPermitidasIds) ? tec.lojasPermitidasIds : [];
+    var listaLojas = Array.isArray(lojas) ? lojas : [];
+    ids.forEach(function(ref){
+      var raw = norm(ref);
+      if (!raw) return;
+      chaves["id:" + raw] = true;
+      chaves["cod:" + raw] = true;
+      chaves["nome:" + raw] = true;
+      var match = listaLojas.find(function(l){
+        return l && (
+          norm(l.id) === raw ||
+          norm(l.codigo) === raw ||
+          norm(l.nome) === raw
+        );
+      });
+      if (match) {
+        if (match.id) chaves["id:" + norm(match.id)] = true;
+        if (match.codigo) chaves["cod:" + norm(match.codigo)] = true;
+        if (match.nome) chaves["nome:" + norm(match.nome)] = true;
+      }
+    });
+    return chaves;
+  }
+
+  function tecnicoPodeAtenderLoja(tec, chamado, lojas){
+    if (!tec || !chamado) return false;
+    var perms = Array.isArray(tec.lojasPermitidasIds) ? tec.lojasPermitidasIds : [];
+    if (!perms.length) return false;
+    var chaves = obterChavesLojasPermitidas(tec, lojas);
+    var lojaId = chamado.lojaId ? "id:" + norm(chamado.lojaId) : "";
+    var lojaCod = chamado.lojaCodigo ? "cod:" + norm(chamado.lojaCodigo) : "";
+    var lojaNome = chamado.lojaNome ? "nome:" + norm(chamado.lojaNome) : "";
+    if (!lojaId && !lojaCod && !lojaNome) return false;
+    return !!(
+      (lojaId && chaves[lojaId]) ||
+      (lojaCod && chaves[lojaCod]) ||
+      (lojaNome && chaves[lojaNome])
+    );
   }
 
   function resolverTecnicoDoChamado(chamado, tecs){
@@ -233,6 +276,7 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
       var busca = norm($("filtroBusca").value);
       var chamados = ler(CHAMADOS_KEY).filter(function(c){ return c && typeof c === "object"; });
       var tecs = ler(TEC_KEY).filter(function(t){ return t && typeof t === "object"; });
+      var lojas = ler(LOJAS_KEY).filter(function(l){ return l && typeof l === "object"; });
 
       var filtrados = chamados.filter(function(c){
         if (statusFiltro && c.status !== statusFiltro) return false;
@@ -254,16 +298,20 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
         var ciclo = Number(c.cicloAtual || (totalEtapas > 6 ? 2 : 1));
         var encerrado = c.status === "concluido" || c.status === "pendente";
         var bloqueiaReabertura = encerrado && jaEsgotouReabertura(c);
+        var lojaDivergente = !!(tecAtual && !tecnicoPodeAtenderLoja(tecAtual, c, lojas));
 
         var optionsTec = '<option value="">Sem volante atribuído</option>' + tecs.map(function(t){
           var sel = tecAtual && String(t.id) === String(tecAtual.id) ? " selected" : "";
           var emFolga = tecnicoEstaDeFolga(t);
           var ocupado = buscarChamadoAtivoDoTecnico(t, c.id, chamados, tecs);
+          var lojaOk = tecnicoPodeAtenderLoja(t, c, lojas);
           var presReal = obterPresencaRealTecnico(t, chamados, tecs);
           var sufixo = emFolga
             ? " [FOLGA - BLOQUEADO]"
-            : (ocupado ? " [OCUPADO: #" + (ocupado.ticket || ocupado.id) + "]" : "");
-          var disabled = (emFolga || ocupado) && !sel ? " disabled" : "";
+            : (ocupado
+                ? " [OCUPADO: #" + (ocupado.ticket || ocupado.id) + "]"
+                : (!lojaOk ? " [LOJA NÃO PERMITIDA]" : ""));
+          var disabled = (emFolga || ocupado || !lojaOk) && !sel ? " disabled" : "";
           return '<option value="' + esc(t.id) + '"' + sel + disabled + '>' + esc(t.nome + " (" + presReal + ")" + sufixo) + '</option>';
         }).join("");
 
@@ -289,6 +337,9 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
         }
         if (bloqueiaReabertura) {
           badgesExtras += '<span class="badge limite">sem nova reabertura (12/12)</span>';
+        }
+        if (lojaDivergente) {
+          badgesExtras += '<span class="badge limite">loja não permitida para ' + esc(nomeExibido) + '</span>';
         }
 
         return '<article class="chamado">' +
@@ -317,6 +368,7 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
 
     var chamados = ler(CHAMADOS_KEY);
     var tecs = ler(TEC_KEY);
+    var lojas = ler(LOJAS_KEY);
     var idx = chamados.findIndex(function(c){ return c && String(c.id) === String(id); });
     if (idx === -1) return;
 
@@ -340,6 +392,15 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
 
       if (tecnicoEstaDeFolga(tec)) {
         setMsg("Bloqueado: " + tec.nome + " está em folga/indisponível e não pode receber chamados.", true);
+        render();
+        return;
+      }
+
+      if (!tecnicoPodeAtenderLoja(tec, chamados[idx], lojas)) {
+        setMsg(
+          "Bloqueado: " + tec.nome + " não tem permissão para atender a loja \"" + (chamados[idx].lojaNome || "-") + "\".",
+          true
+        );
         render();
         return;
       }
@@ -381,6 +442,14 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
       if (tecAtual && STATUS_ATIVOS.indexOf(novoStatus) !== -1) {
         if (tecnicoEstaDeFolga(tecAtual)) {
           setMsg("Bloqueado: " + tecAtual.nome + " está em folga/indisponível.", true);
+          render();
+          return;
+        }
+        if (!tecnicoPodeAtenderLoja(tecAtual, chamados[idx], lojas)) {
+          setMsg(
+            "Bloqueado: " + tecAtual.nome + " não tem permissão para atender a loja \"" + (chamados[idx].lojaNome || "-") + "\".",
+            true
+          );
           render();
           return;
         }
@@ -443,7 +512,7 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
   $("filtroStatus").addEventListener("change", render);
   $("filtroBusca").addEventListener("input", render);
   window.addEventListener("storage", function(e){
-    if (!e || e.key === CHAMADOS_KEY || e.key === TEC_KEY) render();
+    if (!e || e.key === CHAMADOS_KEY || e.key === TEC_KEY || e.key === LOJAS_KEY) render();
   });
   render();
 })();
