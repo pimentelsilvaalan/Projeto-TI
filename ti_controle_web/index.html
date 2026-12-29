@@ -608,19 +608,39 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     return { ids: ids, nomes: nomes };
   }
 
+  function baseLoja(s){
+    return normalizarLoja(s)
+      .replace(/\([^)]*\)/g, " ")
+      .replace(/\b(loja|unidade|filial|atacadao|atacadão|mercado|pdv)\b/g, " ")
+      .replace(/\b\d+\b/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function tecnicoAtivoParaFila(tec){
+    if (!tec) return false;
+    var st = String(tec.status || tec.situacao || "ativo").toLowerCase();
+    var pres = String(tec.presenca || "online").toLowerCase();
+    if (st === "inativo" || st === "bloqueado" || st === "afastado") return false;
+    if (pres === "folga" || pres === "inativo" || pres === "offline") return false;
+    return true;
+  }
+
   function tecnicoPodeAtenderChamado(tec, chamado, lojas, bases){
     if (!tec || !chamado) return false;
     var eleg = obterLojasDoTecnico(tec, lojas, bases);
     var cLojaId = String(chamado.lojaId || "").trim();
     var lojaObj = (lojas || []).find(function(l){ return String(l.id) === cLojaId; });
     var cLojaNome = normalizarLoja((lojaObj && lojaObj.nome) || chamado.lojaNome || chamado.loja || "");
+    var cBase = baseLoja(cLojaNome);
 
-    // Se o técnico não tem nenhuma loja cadastrada, bloqueia por segurança
     if (!eleg.ids.length && !eleg.nomes.length) return false;
 
     if (cLojaId && eleg.ids.indexOf(cLojaId) !== -1) return true;
     if (cLojaNome && eleg.nomes.some(function(n){
-      return n === cLojaNome || n.indexOf(cLojaNome) !== -1 || cLojaNome.indexOf(n) !== -1;
+      var nb = baseLoja(n);
+      return n === cLojaNome ||
+        (nb && cBase && (nb === cBase || nb.indexOf(cBase) !== -1 || cBase.indexOf(nb) !== -1));
     })) return true;
 
     return false;
@@ -675,8 +695,8 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
         return String(c.volanteId) === String(tec.id) && tecnicoPodeAtenderChamado(tec, c, lojas, bases);
       }) || null;
 
-      // 2) Se não houver chamado já atribuído a ele, puxa automaticamente o primeiro chamado aberto SEM volante que seja da loja dele
-      if (!chamadoTec) {
+      // 2) Se não houver chamado já atribuído a ele, verifica se o técnico está ativo e puxa o primeiro chamado aberto SEM volante da loja dele
+      if (!chamadoTec && tecnicoAtivoParaFila(tec)) {
         chamadoTec = abertos.find(function(c){
           return !c.volanteId && c.status !== "concluido" && tecnicoPodeAtenderChamado(tec, c, lojas, bases);
         }) || abertos.find(function(c){
