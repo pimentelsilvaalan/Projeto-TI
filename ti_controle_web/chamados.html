@@ -286,43 +286,61 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
 
     var pontos = montarPontosMapa(c, lojaNome);
     var coordsLinha = [];
-    var contagemCoord = {};
+    var grupos = {};
+    var ordemGrupos = [];
 
     pontos.forEach(function(p, idx){
       var chave = p.lat.toFixed(5) + "," + p.lng.toFixed(5);
-      var occ = contagemCoord[chave] || 0;
-      contagemCoord[chave] = occ + 1;
-
-      var latPlot = p.lat;
-      var lngPlot = p.lng;
-      if (occ > 0) {
-        var angulo = (occ * 2.39996); // golden angle spread
-        var raio = 0.00045 * Math.sqrt(occ);
-        latPlot = p.lat + Math.sin(angulo) * raio;
-        lngPlot = p.lng + Math.cos(angulo) * raio;
+      if (!grupos[chave]) {
+        grupos[chave] = { lat: p.lat, lng: p.lng, itens: [] };
+        ordemGrupos.push(chave);
       }
+      grupos[chave].itens.push({
+        idx: idx + 1,
+        ciclo: p.ciclo,
+        local: p.local,
+        volante: p.volante,
+        tipo: p.tipo,
+        dataHora: p.dataHora,
+        aproximado: p.aproximado
+      });
+    });
 
-      var cor = p.ciclo >= 2 ? "#0f766e" : "#123b66";
-      var labelEv = rotuloEvento(p.tipo, idx + 1);
+    ordemGrupos.forEach(function(chave){
+      var g = grupos[chave];
+      var nums = g.itens.map(function(x){ return x.idx; });
+      var temCiclo2 = g.itens.some(function(x){ return x.ciclo >= 2; });
+      var cor = temCiclo2 ? "#0f766e" : "#123b66";
+      var labelBadge = nums.length === 1
+        ? String(nums[0])
+        : (nums[0] + "–" + nums[nums.length - 1] + " (" + nums.length + ")");
+      var labelEv = nums.length === 1
+        ? rotuloEvento(g.itens[0].tipo, nums[0])
+        : (nums.length + " eventos no local");
+
       var icone = L.divIcon({
         className: "evento-pin-wrap",
         html: '<div style="display:inline-flex;align-items:center;gap:4px;white-space:nowrap">' +
-          '<span style="width:24px;height:24px;border-radius:50%;background:' + cor + ';color:#fff;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:bold;font-family:Arial,sans-serif">' + (idx + 1) + '</span>' +
+          '<span style="min-width:26px;height:26px;padding:0 7px;border-radius:999px;background:' + cor + ';color:#fff;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:bold;font-family:Arial,sans-serif">' + esc(labelBadge) + '</span>' +
           '<span style="background:rgba(18,59,102,.92);color:#fff;padding:2px 6px;border-radius:6px;font-size:10.5px;font-weight:bold;font-family:Arial,sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.25)">' + esc(labelEv) + '</span>' +
         '</div>',
-        iconSize: [140, 26],
-        iconAnchor: [12, 13]
+        iconSize: [null, 26],
+        iconAnchor: [13, 13]
       });
 
-      var marker = L.marker([latPlot, lngPlot], { icon: icone }).addTo(mapaCamadas);
-      marker.bindPopup(
-        "<strong>" + esc(labelEv) + " (" + (idx + 1) + ")</strong><br>" +
-        "Local: " + esc(p.local) + "<br>" +
-        "Ciclo " + p.ciclo + "/2 • " + esc(p.tipo) + "<br>" +
-        "Volante: " + esc(p.volante) + "<br>" +
-        esc(p.dataHora) + (p.aproximado ? "<br><em>Referência de bairro/cadastro (sem GPS exato)</em>" : "")
-      );
-      coordsLinha.push([latPlot, lngPlot]);
+      var popupHtml = "<strong>Local exato (" + g.lat.toFixed(5) + ", " + g.lng.toFixed(5) + ")</strong><br>" +
+        g.itens.map(function(it){
+          return "<div style='margin-top:5px;border-top:1px dashed #cbd5e1;padding-top:4px'>" +
+            "<strong>" + esc(rotuloEvento(it.tipo, it.idx)) + " (#" + it.idx + ")</strong><br>" +
+            "Local: " + esc(it.local) + " • Ciclo " + it.ciclo + "/2<br>" +
+            "Volante: " + esc(it.volante) + " • " + esc(it.dataHora) +
+            (it.aproximado ? "<br><em>Referência de bairro/cadastro (sem GPS exato)</em>" : "") +
+          "</div>";
+        }).join("");
+
+      var marker = L.marker([g.lat, g.lng], { icon: icone }).addTo(mapaCamadas);
+      marker.bindPopup(popupHtml);
+      coordsLinha.push([g.lat, g.lng]);
     });
 
     var destCoord = resolverCoordenadas(lojaNome, c, false);
@@ -552,17 +570,21 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
   }
 
   function rotuloEvento(tipo, numero){
-    var t = String(tipo || "").toLowerCase();
-    if (t.indexOf("saida_base") !== -1 || t.indexOf("saida da base") !== -1) return "1. Saída da Base";
-    if (t.indexOf("chegada_loja") !== -1 || t.indexOf("chegada na loja") !== -1) return "2. Chegada na Loja";
-    if (t.indexOf("inicio") !== -1 || t.indexOf("início") !== -1) return "3. Início do Atendimento";
-    if (t.indexOf("fim") !== -1 || t.indexOf("final") !== -1) return "4. Final do Atendimento";
-    if (t.indexOf("saida_loja") !== -1 || t.indexOf("saida da loja") !== -1) return "5. Saída da Loja";
-    if (t.indexOf("chegada_base") !== -1 || t.indexOf("chegada à base") !== -1 || t.indexOf("chegada a base") !== -1) return "6. Chegada à Base";
+    var raw = String(tipo || "").trim();
+    var t = raw.toLowerCase();
+    if (/^(1|2|3|4|5|6|7|8|9|10|11|12)\.\s/.test(raw)) return raw;
+    if (t.indexOf("saida_base") !== -1 || t.indexOf("saida da base") !== -1) return "Saída da Base";
+    if (t.indexOf("chegada_loja") !== -1 || t.indexOf("chegada na loja") !== -1) return "Chegada na Loja";
+    if (t.indexOf("inicio") !== -1 || t.indexOf("início") !== -1) return "Início do Atendimento";
+    if (t.indexOf("fim") !== -1 || t.indexOf("final") !== -1) return "Final do Atendimento";
+    if (t.indexOf("saida_loja") !== -1 || t.indexOf("saida da loja") !== -1) return "Saída da Loja";
+    if (t.indexOf("chegada_base") !== -1 || t.indexOf("chegada à base") !== -1 || t.indexOf("chegada a base") !== -1) return "Chegada à Base";
     if (t.indexOf("reabert") !== -1) return "Reabertura (2ª etapa)";
     if (t.indexOf("conclus") !== -1) return "Conclusão";
     if (t.indexOf("checkin") !== -1) return "Check-in de rota";
-    return "Evento #" + numero;
+    if (t.indexOf("atribuicao_volante") !== -1) return "Atribuição de volante";
+    if (t.indexOf("remocao_volante") !== -1) return "Remoção de volante";
+    return numero ? ("Evento #" + numero) : "Evento";
   }
 
   function normalizarChamado(c){
