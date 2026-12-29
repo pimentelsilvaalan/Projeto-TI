@@ -564,12 +564,13 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
   }
 
   function obterLojasDoTecnico(tec, lojas, bases){
-    if (!tec) return [];
+    if (!tec) return { ids: [], nomes: [] };
     var ids = [];
     var nomes = [];
     function addId(v){ if (v !== undefined && v !== null && String(v).trim() !== "") ids.push(String(v).trim()); }
     function addNome(v){ var n = normalizarLoja(v); if (n) nomes.push(n); }
 
+    if (Array.isArray(tec.lojasPermitidasIds)) tec.lojasPermitidasIds.forEach(addId);
     if (Array.isArray(tec.lojasIds)) tec.lojasIds.forEach(addId);
     if (Array.isArray(tec.lojaIds)) tec.lojaIds.forEach(addId);
     if (Array.isArray(tec.lojas)) {
@@ -634,13 +635,23 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     var cLojaNome = normalizarLoja((lojaObj && lojaObj.nome) || chamado.lojaNome || chamado.loja || "");
     var cBase = baseLoja(cLojaNome);
 
-    if (!eleg.ids.length && !eleg.nomes.length) return false;
+    var extras = [];
+    if (Array.isArray(tec.lojasPermitidas)) {
+      tec.lojasPermitidas.forEach(function(x){
+        if (typeof x === "string") extras.push(normalizarLoja(x));
+        else if (x && typeof x === "object") extras.push(normalizarLoja(x.nome || x.lojaNome || x.id));
+      });
+    }
+    var todasNomes = (eleg.nomes || []).concat(extras).filter(Boolean);
+    if (!eleg.ids.length && !todasNomes.length) return false;
 
     if (cLojaId && eleg.ids.indexOf(cLojaId) !== -1) return true;
-    if (cLojaNome && eleg.nomes.some(function(n){
+    if (cLojaNome && todasNomes.some(function(n){
       var nb = baseLoja(n);
-      return n === cLojaNome ||
-        (nb && cBase && (nb === cBase || nb.indexOf(cBase) !== -1 || cBase.indexOf(nb) !== -1));
+      if (n === cLojaNome) return true;
+      if (nb && cBase && (nb === cBase || nb.indexOf(cBase) !== -1 || cBase.indexOf(nb) !== -1)) return true;
+      var tokensC = cBase.split(" ").filter(function(w){ return w.length >= 4; });
+      return tokensC.length > 0 && tokensC.every(function(w){ return n.indexOf(w) !== -1; });
     })) return true;
 
     return false;
@@ -654,7 +665,7 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     var bases = lerJson("ti_controle_bases_v4", []);
 
     var sel = $("atalhoTec");
-    var atualId = forcarTecId || (sel && sel.value) || "";
+    var atualId = (forcarTecId !== undefined) ? String(forcarTecId || "") : "";
 
     function isChamadoFinalizado(c){
       if (!c) return true;
@@ -673,8 +684,6 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     var ativo = abertos.find(function(c){ return c.status !== "concluido" && c.volanteId; }) ||
                 abertos.find(function(c){ return c.status !== "concluido"; }) ||
                 abertos[0] || null;
-
-    if (!atualId && ativo && ativo.volanteId) atualId = String(ativo.volanteId);
 
     if (sel){
       sel.innerHTML = '<option value="">Selecionar volante...</option>' + tecs.map(function(t){
@@ -731,7 +740,7 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
         bloqueadoPorLoja = true;
       }
     } else {
-      chamadoTec = ativo;
+      chamadoTec = null;
     }
 
     var camposBloqueaveis = ["ticketNum", "tecnicoNome", "baseNome", "lojaNome"];
@@ -842,7 +851,7 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
         $("bannerChamado").textContent =
           "Bloqueado: " + (tec.nome || "Volante") + " não possui chamado em aberto para sua(s) loja(s) cadastrada(s) (" + lojasTxt + ").";
       } else {
-        $("bannerChamado").textContent = "Nenhum chamado em aberto (todos os chamados de 12 etapas já foram finalizados).";
+        $("bannerChamado").textContent = "Selecione um volante em 'Atalho de cadastro' para carregar o chamado elegível das lojas dele.";
       }
     }
 
@@ -851,12 +860,13 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
   }
 
   $("atalhoTec").addEventListener("change", function(){
-    carregarAtalhosEVincular(this.value);
+    carregarAtalhosEVincular(String(this.value || ""));
   });
 
   window.addEventListener("storage", function(e){
     if (e.key === "ti_controle_chamados_v4" || e.key === "ti_controle_tecnicos_v4") {
-      carregarAtalhosEVincular();
+      var atualSel = $("atalhoTec") ? String($("atalhoTec").value || "") : "";
+      carregarAtalhosEVincular(atualSel);
     }
   });
 
