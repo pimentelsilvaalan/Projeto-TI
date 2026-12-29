@@ -5,38 +5,47 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#123b66">
 <link rel="icon" href="data:,">
-<title>Chamados — TI Controle v4.0</title>
+<title>Chamados — Fila Unificada</title>
 <script src="./guarda-acesso.js"></script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:16px;font-family:Arial,sans-serif;background:#f1f4f8;color:#202b38}
-.wrap{max-width:1040px;margin:0 auto}
+.wrap{max-width:1120px;margin:0 auto}
 header{background:#123b66;color:#fff;padding:18px 22px;border-radius:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
 header h1{margin:0;font-size:21px}
-header p{margin:4px 0 0;font-size:13px;opacity:.9;max-width:640px}
-.nav{display:flex;gap:8px;flex-wrap:wrap}
+header p{margin:4px 0 0;font-size:13px;opacity:.9}
+.nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .nav a{color:#123b66;background:#fff;text-decoration:none;padding:9px 13px;border-radius:8px;font-weight:bold;font-size:13px}
 .card{background:#fff;border-radius:12px;padding:18px;box-shadow:0 2px 10px rgba(0,0,0,.06);margin-top:14px}
-.toolbar{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;align-items:end}
+.filtros{display:grid;grid-template-columns:220px 1fr auto;gap:12px;align-items:end}
+@media (max-width:720px){.filtros{grid-template-columns:1fr}}
 label{display:block;font-size:12.5px;font-weight:bold;color:#334155;margin-bottom:4px}
-input,select{width:100%;padding:9px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;background:#fff}
-button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:pointer;font-size:13px}
+input,select{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;background:#fff;font-family:Arial,sans-serif}
+button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:pointer;font-size:13.5px}
 .primary{background:#123b66;color:#fff}
 .outline{background:#fff;color:#123b66;border:1px solid #123b66}
-.chamado{border:1px solid #e2e8f0;border-radius:10px;padding:14px;margin-top:12px;display:grid;gap:10px}
-.top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
-.ticket{font-weight:bold;color:#123b66;font-size:15px}
+.warn{background:#b45309;color:#fff}
+.list{display:grid;gap:12px;margin-top:14px}
+.ticket{border:1px solid #e2e8f0;border-radius:12px;padding:16px;background:#fff}
+.ticket.locked{background:#f8fafc;border-color:#cbd5e1}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.ticket-id{font-size:16px;font-weight:bold;color:#123b66}
 .badges{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.badge{padding:3px 9px;border-radius:999px;font-size:12px;font-weight:bold;background:#e2e8f0;color:#1e293b}
-.badge.ativo{background:#fef3c7;color:#92400e}
-.badge.pendente{background:#ffedd5;color:#9a3412}
-.badge.concluido{background:#dcfce7;color:#166534}
-.badge.reaberto{background:#dbeafe;color:#1e40af}
-.badge.limite{background:#fee2e2;color:#991b1b}
-.meta{font-size:13px;color:#475569;line-height:1.45}
-.acoes{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.acoes select{width:auto;min-width:230px}
-.msg{margin-top:10px;font-size:13px;color:#0f766e;font-weight:bold;min-height:18px}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:bold;background:#e2e8f0;color:#1e293b}
+.pill.concluido{background:#dcfce7;color:#166534}
+.pill.despachado{background:#fef3c7;color:#92400e}
+.pill.reaberto{background:#dbeafe;color:#1e40af}
+.pill.locked{background:#fee2e2;color:#991b1b}
+.meta{font-size:13px;color:#475569;margin-top:6px;line-height:1.5}
+.etapas-box{margin-top:10px;padding:10px 12px;border-radius:8px;background:#f1f5f9;font-size:12.5px;color:#1e293b;line-height:1.5}
+.etapas-box strong{color:#123b66}
+.entradas{margin-top:8px;border-top:1px dashed #cbd5e1;padding-top:8px;font-size:12px;color:#334155}
+.entradas ul{margin:4px 0 0;padding-left:18px}
+.entradas li{margin:2px 0}
+.actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:12px;align-items:center}
+.lock-note{margin-top:10px;padding:9px 12px;border-radius:8px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-size:12.5px;font-weight:bold}
+.lock-note.final{background:#fef2f2;border-color:#fecaca;color:#991b1b}
+.msg{margin-top:10px;font-size:13px;font-weight:bold;color:#0f766e}
 .msg.err{color:#b91c1c}
 </style>
 </head>
@@ -45,22 +54,21 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
   <header>
     <div>
       <h1>Chamados — Fila Unificada</h1>
-      <p>Despacho (limite de 1 ativo por técnico), reabertura única (máx. 12 etapas) e atualização de status</p>
+      <p>Conclusão definitiva, reabertura única (máx. 12 eventos), trilha de etapas e auditoria de entradas</p>
     </div>
     <div class="nav">
       <a href="./abrir-chamado.html">Abrir chamado</a>
       <a href="./cadastros.html">Cadastros</a>
       <a href="./historico.html">Histórico</a>
-      <a href="./index.html">Volante</a>
     </div>
   </header>
 
   <section class="card">
-    <div class="toolbar">
+    <div class="filtros">
       <div>
         <label for="filtroStatus">Status</label>
         <select id="filtroStatus">
-          <option value="">Todos</option>
+          <option value="todos">Todos</option>
           <option value="aberto">aberto</option>
           <option value="despachado">despachado</option>
           <option value="em_atendimento">em_atendimento</option>
@@ -69,15 +77,15 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
         </select>
       </div>
       <div>
-        <label for="filtroBusca">Buscar ticket / loja / volante</label>
-        <input id="filtroBusca" placeholder="Ex.: 1234567891234567 ou Paulista">
+        <label for="busca">Buscar ticket / loja / volante</label>
+        <input id="busca" placeholder="Ex.: 1234567891234567 ou Paulista">
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <div>
         <button type="button" class="outline" id="btnExportarCsv">Exportar CSV</button>
       </div>
     </div>
-    <div class="msg" id="msg"></div>
-    <div id="listaChamados"></div>
+    <div class="msg" id="msgTopo"></div>
+    <div class="list" id="listaChamados"></div>
   </section>
 </div>
 
@@ -85,435 +93,319 @@ button{border:0;border-radius:8px;padding:9px 13px;font-weight:bold;cursor:point
 (function(){
   var CHAMADOS_KEY = "ti_controle_chamados_v4";
   var TEC_KEY = "ti_controle_tecnicos_v4";
+  var BASES_KEY = "ti_controle_bases_v4";
   var LOJAS_KEY = "ti_controle_lojas_v4";
-  var SESSAO_KEY = "ti_sessao_v4";
-  var STATUS_ATIVOS = ["aberto", "despachado", "em_atendimento"];
-  var STATUS_BLOQUEIO_TECNICO = ["folga", "ferias", "afastado", "inativo", "indisponivel"];
-  var MAX_ETAPAS = 12;
-  var MAX_CICLOS = 2;
+  var MAX_EVENTOS = 12;
 
   function $(id){ return document.getElementById(id); }
   function ler(k){
     try {
       var raw = JSON.parse(localStorage.getItem(k) || "[]");
       return Array.isArray(raw) ? raw : [];
-    } catch(e){
-      return [];
-    }
+    } catch(e){ return []; }
   }
   function gravar(k, v){ localStorage.setItem(k, JSON.stringify(v)); }
-  function lerSessao(){
-    try { return JSON.parse(sessionStorage.getItem(SESSAO_KEY) || "null"); } catch(e){ return null; }
-  }
   function esc(s){
     return String(s || "").replace(/[&<>"']/g, function(m){
       return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m];
     });
   }
-  function norm(s){ return String(s || "").trim().toLowerCase(); }
-
-  function setMsg(txt, isErr){
-    var el = $("msg");
-    el.textContent = txt || "";
-    el.className = "msg" + (isErr ? " err" : "");
+  function agoraBr(){
+    return new Date().toLocaleString("pt-BR");
+  }
+  function usuarioAtual(){
+    try {
+      var u = JSON.parse(localStorage.getItem("ti_controle_sessao_v4") || "null");
+      return (u && (u.nome || u.usuario)) || "demo.admin";
+    } catch(e){ return "demo.admin"; }
   }
 
-  function tecnicoEstaDeFolga(tec){
-    if (!tec) return false;
-    var pres = norm(tec.presenca);
-    var nome = norm(tec.nome);
-    if (STATUS_BLOQUEIO_TECNICO.indexOf(pres) !== -1) return true;
-    return nome.indexOf("(folga)") !== -1 || nome.indexOf("folga") !== -1;
+  function normalizarChamado(c){
+    var item = Object.assign({}, c);
+    item.ciclo = Number(item.ciclo || 1);
+    item.reaberturasUsadas = Number(item.reaberturasUsadas || (item.ciclo > 1 ? 1 : 0));
+    item.etapas = Array.isArray(item.etapas) ? item.etapas.slice() : [];
+    item.entradas = Array.isArray(item.entradas) ? item.entradas.slice() : [];
+    if (!item.atendimentoEtapa1 && item.volanteNome) {
+      item.atendimentoEtapa1 = item.volanteNome;
+    }
+    if (item.status === "concluido" && item.reaberturasUsadas >= 1 && !item.atendimentoEtapa2 && item.volanteNome) {
+      item.atendimentoEtapa2 = item.volanteNome;
+    }
+    item.encerradoDefinitivo = Boolean(
+      item.encerradoDefinitivo ||
+      (item.status === "concluido" && (item.reaberturasUsadas >= 1 || item.etapas.length >= MAX_EVENTOS))
+    );
+    return item;
   }
 
-  function obterChavesLojasPermitidas(tec, lojas){
-    var chaves = {};
-    var ids = Array.isArray(tec && tec.lojasPermitidasIds) ? tec.lojasPermitidasIds : [];
-    var listaLojas = Array.isArray(lojas) ? lojas : [];
-    ids.forEach(function(ref){
-      var raw = norm(ref);
-      if (!raw) return;
-      chaves["id:" + raw] = true;
-      chaves["cod:" + raw] = true;
-      chaves["nome:" + raw] = true;
-      var match = listaLojas.find(function(l){
-        return l && (
-          norm(l.id) === raw ||
-          norm(l.codigo) === raw ||
-          norm(l.nome) === raw
-        );
-      });
-      if (match) {
-        if (match.id) chaves["id:" + norm(match.id)] = true;
-        if (match.codigo) chaves["cod:" + norm(match.codigo)] = true;
-        if (match.nome) chaves["nome:" + norm(match.nome)] = true;
+  function registrarEntrada(item, tipo, detalhe, volanteNome){
+    if (item.entradas.length >= MAX_EVENTOS) return false;
+    var etapaNum = item.entradas.length + 1;
+    var entrada = {
+      numero: etapaNum,
+      ciclo: item.ciclo,
+      tipo: tipo,
+      volante: volanteNome || item.volanteNome || "Sem volante",
+      usuario: usuarioAtual(),
+      dataHora: agoraBr(),
+      detalhe: detalhe || ""
+    };
+    item.entradas.push(entrada);
+    item.etapas.push(entrada);
+    return true;
+  }
+
+  function liberarVolanteDeChamado(tecs, chamadoId){
+    tecs.forEach(function(t){
+      if (String(t.chamadoAtivoId || "") === String(chamadoId)) {
+        t.chamadoAtivoId = null;
       }
     });
-    return chaves;
   }
 
-  function tecnicoPodeAtenderLoja(tec, chamado, lojas){
-    if (!tec || !chamado) return false;
-    var perms = Array.isArray(tec.lojasPermitidasIds) ? tec.lojasPermitidasIds : [];
-    if (!perms.length) return false;
-    var chaves = obterChavesLojasPermitidas(tec, lojas);
-    var lojaId = chamado.lojaId ? "id:" + norm(chamado.lojaId) : "";
-    var lojaCod = chamado.lojaCodigo ? "cod:" + norm(chamado.lojaCodigo) : "";
-    var lojaNome = chamado.lojaNome ? "nome:" + norm(chamado.lojaNome) : "";
-    if (!lojaId && !lojaCod && !lojaNome) return false;
-    return !!(
-      (lojaId && chaves[lojaId]) ||
-      (lojaCod && chaves[lojaCod]) ||
-      (lojaNome && chaves[lojaNome])
-    );
+  function podeReabrir(item){
+    if (item.status !== "concluido") return false;
+    if (item.encerradoDefinitivo) return false;
+    if (item.reaberturasUsadas >= 1) return false;
+    if (item.entradas.length >= MAX_EVENTOS) return false;
+    return true;
   }
 
-  function resolverTecnicoDoChamado(chamado, tecs){
-    if (!chamado) return null;
-    if (chamado.volanteId) {
-      var porId = tecs.find(function(t){ return String(t.id) === String(chamado.volanteId); });
-      if (porId) return porId;
+  function resumoEtapasAtendimento(item){
+    var e1 = item.atendimentoEtapa1 || "Não registrado";
+    var e2 = item.atendimentoEtapa2 || (item.reaberturasUsadas >= 1 ? (item.volanteNome || "Em andamento") : "Não houve reabertura");
+    if (item.reaberturasUsadas >= 1) {
+      return "1ª etapa: " + e1 + " • 2ª etapa (reabertura): " + e2;
     }
-    if (chamado.volanteNome) {
-      return tecs.find(function(t){ return norm(t.nome) === norm(chamado.volanteNome); }) || null;
-    }
-    return null;
-  }
-
-  function mesmoTecnico(chamado, tec, tecs){
-    if (!tec || !chamado) return false;
-    var resolvido = resolverTecnicoDoChamado(chamado, tecs || ler(TEC_KEY));
-    if (resolvido) return String(resolvido.id) === String(tec.id);
-    if (chamado.volanteId && tec.id && String(chamado.volanteId) === String(tec.id)) return true;
-    var nomeTec = norm(tec.nome);
-    var nomeChamado = norm(chamado.volanteNome);
-    return !!(nomeTec && nomeChamado && nomeTec === nomeChamado);
-  }
-
-  function buscarChamadoAtivoDoTecnico(tec, ignorarChamadoId, chamados, tecs){
-    if (!tec) return null;
-    var listaTec = tecs || ler(TEC_KEY);
-    return chamados.find(function(c){
-      if (!c) return false;
-      if (ignorarChamadoId && String(c.id) === String(ignorarChamadoId)) return false;
-      if (STATUS_ATIVOS.indexOf(c.status) === -1) return false;
-      return mesmoTecnico(c, tec, listaTec);
-    }) || null;
-  }
-
-  function obterPresencaRealTecnico(tec, chamados, tecs){
-    if (!tec) return "offline";
-    if (tecnicoEstaDeFolga(tec)) return "folga";
-    var ativo = buscarChamadoAtivoDoTecnico(tec, null, chamados, tecs);
-    if (ativo) {
-      return ativo.status === "em_atendimento" ? "em_atendimento" : "despachado";
-    }
-    return "online";
-  }
-
-  function sincronizarPresencaTecnico(tec, chamados){
-    if (!tec) return;
-    var tecs = ler(TEC_KEY);
-    var idx = tecs.findIndex(function(t){ return String(t.id) === String(tec.id) || norm(t.nome) === norm(tec.nome); });
-    if (idx === -1) return;
-    var ativo = buscarChamadoAtivoDoTecnico(tecs[idx], null, chamados, tecs);
-    tecs[idx].presenca = obterPresencaRealTecnico(tecs[idx], chamados, tecs);
-    tecs[idx].chamadoAtivoId = ativo ? ativo.id : null;
-    gravar(TEC_KEY, tecs);
-  }
-
-  function jaEsgotouReabertura(chamado){
-    if (!chamado) return false;
-    var totalEtapas = Array.isArray(chamado.etapas) ? chamado.etapas.length : 0;
-    var ciclo = Number(chamado.cicloAtual || 1);
-    return !!(chamado.reaberto || ciclo >= MAX_CICLOS || totalEtapas >= MAX_ETAPAS);
-  }
-
-  function avaliarReabertura(chamado, novoStatus){
-    var etapas = Array.isArray(chamado.etapas) ? chamado.etapas : [];
-    var statusAtual = chamado.status || "aberto";
-    var indoParaAtivo = STATUS_ATIVOS.indexOf(novoStatus) !== -1;
-    var estavaEncerrado = statusAtual === "concluido" || statusAtual === "pendente" || !!chamado.fechamento;
-
-    if (!indoParaAtivo) return { permitido: true, reabriuAgora: false };
-
-    if (etapas.length >= MAX_ETAPAS && estavaEncerrado) {
-      return {
-        permitido: false,
-        motivo: "Limite máximo atingido: este chamado já concluiu as 12 etapas (reabertura única) e não pode ser reaberto."
-      };
-    }
-
-    if (estavaEncerrado) {
-      if (jaEsgotouReabertura(chamado)) {
-        return {
-          permitido: false,
-          motivo: "Este chamado já utilizou sua única reabertura permitida (máx. 12 etapas)."
-        };
-      }
-      chamado.cicloAtual = 2;
-      chamado.reaberto = true;
-      chamado.reabertoEm = new Date().toLocaleString("pt-BR");
-      return { permitido: true, reabriuAgora: true };
-    }
-
-    if (etapas.length >= 6 && Number(chamado.cicloAtual || 1) < 2) {
-      chamado.cicloAtual = 2;
-      chamado.reaberto = true;
-      chamado.reabertoEm = chamado.reabertoEm || new Date().toLocaleString("pt-BR");
-      return { permitido: true, reabriuAgora: true };
-    }
-
-    return { permitido: true, reabriuAgora: false };
+    return "Atendimento: " + e1 + " (sem reabertura)";
   }
 
   function render(){
-    try {
-      var sessao = lerSessao() || {};
-      var efetivo = (sessao.role === "desenvolvimento" && sessao.viewAs && sessao.viewAs !== "full") ? sessao.viewAs : sessao.role;
-      var podeDespachar = efetivo === "tecnico" || efetivo === "administrativo" || efetivo === "desenvolvimento" || !efetivo;
-      var statusFiltro = $("filtroStatus").value;
-      var busca = norm($("filtroBusca").value);
-      var chamados = ler(CHAMADOS_KEY).filter(function(c){ return c && typeof c === "object"; });
-      var tecs = ler(TEC_KEY).filter(function(t){ return t && typeof t === "object"; });
-      var lojas = ler(LOJAS_KEY).filter(function(l){ return l && typeof l === "object"; });
+    var chamados = ler(CHAMADOS_KEY).map(normalizarChamado);
+    var tecs = ler(TEC_KEY);
+    var bases = ler(BASES_KEY);
+    var lojas = ler(LOJAS_KEY);
 
-      var filtrados = chamados.filter(function(c){
-        if (statusFiltro && c.status !== statusFiltro) return false;
-        if (!busca) return true;
-        var texto = [c.ticket, c.lojaNome, c.baseNome, c.volanteNome, c.setor, c.observacoes].join(" ").toLowerCase();
-        return texto.indexOf(busca) !== -1;
+    var st = $("filtroStatus").value;
+    var q = String($("busca").value || "").trim().toLowerCase();
+
+    var filtrados = chamados.filter(function(c){
+      if (st !== "todos" && c.status !== st) return false;
+      if (!q) return true;
+      var loja = lojas.find(function(l){ return String(l.id) === String(c.lojaId); });
+      var texto = [
+        c.id, c.ticket, c.lojaNome, loja && loja.nome, c.volanteNome, c.setor, c.obs
+      ].filter(Boolean).join(" ").toLowerCase();
+      return texto.indexOf(q) !== -1;
+    });
+
+    if (!filtrados.length) {
+      $("listaChamados").innerHTML = "<p style='color:#64748b'>Nenhum chamado encontrado.</p>";
+      return;
+    }
+
+    $("listaChamados").innerHTML = filtrados.map(function(c){
+      var loja = lojas.find(function(l){ return String(l.id) === String(c.lojaId); });
+      var base = bases.find(function(b){ return String(b.id) === String(c.baseId || (loja && loja.baseId)); });
+      var concluido = c.status === "concluido";
+      var travado = concluido && !podeReabrir(c);
+      var reaberturaDisponivel = podeReabrir(c);
+      var totalEntradas = c.entradas.length;
+
+      var ocupadosMap = {};
+      chamados.forEach(function(outro){
+        if (String(outro.id) !== String(c.id) && outro.status !== "concluido" && outro.volanteId) {
+          ocupadosMap[String(outro.volanteId)] = outro.ticket || outro.id;
+        }
       });
 
-      if (!filtrados.length) {
-        $("listaChamados").innerHTML = "<p style='margin-top:12px;color:#64748b'>Nenhum chamado encontrado.</p>";
-        return;
+      var opcoesVolante = '<option value="">Sem volante atribuído</option>' + tecs.map(function(t){
+        var pres = t.presenca || "online";
+        var ocupadoTicket = ocupadosMap[String(t.id)];
+        var bloqueado = pres === "folga" || pres === "inativo" || Boolean(ocupadoTicket);
+        var sufixo = pres === "folga" ? " [FOLGA - BLOQUEADO]" :
+                     pres === "inativo" ? " [INATIVO]" :
+                     ocupadoTicket ? " [OCUPADO: #" + ocupadoTicket + "]" : "";
+        return '<option value="' + esc(t.id) + '"' +
+          (String(t.id) === String(c.volanteId) ? ' selected' : '') +
+          (bloqueado ? ' disabled' : '') + '>' +
+          esc(t.nome + " (" + pres + ")" + sufixo) + '</option>';
+      }).join("");
+
+      var statusOpts = ["aberto", "despachado", "em_atendimento", "pendente", "concluido"].map(function(s){
+        return '<option value="' + s + '"' + (c.status === s ? ' selected' : '') + '>' + s + '</option>';
+      }).join("");
+
+      var entradasHtml = totalEntradas
+        ? '<div class="entradas"><strong>Entradas registradas (' + totalEntradas + '/' + MAX_EVENTOS + '):</strong><ul>' +
+          c.entradas.map(function(en){
+            return '<li>#' + en.numero + ' • Ciclo ' + en.ciclo + ' • ' + esc(en.tipo) +
+              ' • Volante: ' + esc(en.volante) + ' • Por: ' + esc(en.usuario) +
+              ' • ' + esc(en.dataHora) + (en.detalhe ? ' — ' + esc(en.detalhe) : '') + '</li>';
+          }).join("") + '</ul></div>'
+        : '<div class="entradas"><strong>Entradas registradas (0/' + MAX_EVENTOS + '):</strong> Nenhuma entrada lançada ainda.</div>';
+
+      var acoesHtml = "";
+      if (travado) {
+        acoesHtml = '<div class="lock-note final">CONCLUÍDO — PONTO FINAL (' + totalEntradas + '/' + MAX_EVENTOS +
+          ' eventos). Alterações de volante e status bloqueadas permanentemente.</div>';
+      } else if (reaberturaDisponivel) {
+        acoesHtml =
+          '<div class="lock-note">CONCLUÍDO — Elegível para 1 reabertura (máx. ' + MAX_EVENTOS + ' eventos). ' +
+          'Alterações de volante e status ficam bloqueadas até reabrir.</div>' +
+          '<div class="actions"><button type="button" class="warn" data-reabrir="' + esc(c.id) + '">Reabrir chamado (2ª etapa)</button></div>';
+      } else {
+        acoesHtml =
+          '<div class="actions">' +
+            '<select data-volante="' + esc(c.id) + '">' + opcoesVolante + '</select>' +
+            '<select data-status="' + esc(c.id) + '">' + statusOpts + '</select>' +
+          '</div>';
       }
 
-      $("listaChamados").innerHTML = filtrados.map(function(c){
-        var tecAtual = resolverTecnicoDoChamado(c, tecs);
-        var presencaAtual = tecAtual ? obterPresencaRealTecnico(tecAtual, chamados, tecs) : "offline";
-        var nomeExibido = (tecAtual && tecAtual.nome) || c.volanteNome || "Não atribuído";
-        var totalEtapas = Array.isArray(c.etapas) ? c.etapas.length : 0;
-        var ciclo = Number(c.cicloAtual || (totalEtapas > 6 ? 2 : 1));
-        var encerrado = c.status === "concluido" || c.status === "pendente";
-        var bloqueiaReabertura = encerrado && jaEsgotouReabertura(c);
-        var lojaDivergente = !!(tecAtual && !tecnicoPodeAtenderLoja(tecAtual, c, lojas));
-
-        var optionsTec = '<option value="">Sem volante atribuído</option>' + tecs.map(function(t){
-          var sel = tecAtual && String(t.id) === String(tecAtual.id) ? " selected" : "";
-          var emFolga = tecnicoEstaDeFolga(t);
-          var ocupado = buscarChamadoAtivoDoTecnico(t, c.id, chamados, tecs);
-          var lojaOk = tecnicoPodeAtenderLoja(t, c, lojas);
-          var presReal = obterPresencaRealTecnico(t, chamados, tecs);
-          var sufixo = emFolga
-            ? " [FOLGA - BLOQUEADO]"
-            : (ocupado
-                ? " [OCUPADO: #" + (ocupado.ticket || ocupado.id) + "]"
-                : (!lojaOk ? " [LOJA NÃO PERMITIDA]" : ""));
-          var disabled = (emFolga || ocupado || !lojaOk) && !sel ? " disabled" : "";
-          return '<option value="' + esc(t.id) + '"' + sel + disabled + '>' + esc(t.nome + " (" + presReal + ")" + sufixo) + '</option>';
-        }).join("");
-
-        var opcoesStatus = ["aberto","despachado","em_atendimento","pendente","concluido"].map(function(st){
-          var desabilitarSt = bloqueiaReabertura && STATUS_ATIVOS.indexOf(st) !== -1 ? " disabled" : "";
-          return '<option value="' + st + '"' + (c.status === st ? " selected" : "") + desabilitarSt + '>' + st + '</option>';
-        }).join("");
-
-        var controles = podeDespachar
-          ? '<div class="acoes">' +
-              '<select data-acao="volante" data-id="' + esc(c.id) + '">' + optionsTec + '</select>' +
-              '<select data-acao="status" data-id="' + esc(c.id) + '">' + opcoesStatus + '</select>' +
-            '</div>'
-          : "";
-
-        var badgeClass = c.status === "concluido"
-          ? "badge concluido"
-          : (c.status === "pendente" ? "badge pendente" : (STATUS_ATIVOS.indexOf(c.status) !== -1 ? "badge ativo" : "badge"));
-
-        var badgesExtras = "";
-        if (c.reaberto || ciclo > 1) {
-          badgesExtras += '<span class="badge reaberto">reaberto • ciclo ' + esc(ciclo) + '/' + MAX_CICLOS + '</span>';
-        }
-        if (bloqueiaReabertura) {
-          badgesExtras += '<span class="badge limite">sem nova reabertura (12/12)</span>';
-        }
-        if (lojaDivergente) {
-          badgesExtras += '<span class="badge limite">loja não permitida para ' + esc(nomeExibido) + '</span>';
-        }
-
-        return '<article class="chamado">' +
-          '<div class="top">' +
-            '<span class="ticket">Ticket #' + esc(c.ticket || c.id) + '</span>' +
-            '<div class="badges">' + badgesExtras + '<span class="' + badgeClass + '">' + esc(c.status || "aberto") + '</span></div>' +
+      return '<div class="ticket ' + (travado ? "locked" : "") + '">' +
+        '<div class="top">' +
+          '<div class="ticket-id">Ticket #' + esc(c.ticket || c.id) + '</div>' +
+          '<div class="badges">' +
+            '<span class="pill ' + esc(c.status) + '">' + esc(c.status) + '</span>' +
+            (c.reaberturasUsadas >= 1 ? '<span class="pill reaberto">reaberto • ciclo 2/2</span>' : '<span class="pill">ciclo 1/2</span>') +
+            (travado ? '<span class="pill locked">travado (' + totalEntradas + '/' + MAX_EVENTOS + ')</span>' : '') +
           '</div>' +
-          '<div class="meta">' +
-            '<strong>Loja:</strong> ' + esc(c.lojaNome || "-") + ' • <strong>Base:</strong> ' + esc(c.baseNome || "-") + '<br>' +
-            '<strong>Setor:</strong> ' + esc(c.setor || "-") + ' • <strong>Volante:</strong> ' + esc(nomeExibido) + (tecAtual ? ' (' + esc(presencaAtual) + ')' : '') + '<br>' +
-            '<strong>Abertura:</strong> ' + esc(c.aberturaEm || "-") + ' • <strong>Etapas:</strong> ' + Math.min(totalEtapas, MAX_ETAPAS) + '/' + MAX_ETAPAS + (c.observacoes ? '<br><strong>Obs.:</strong> ' + esc(c.observacoes) : "") +
-          '</div>' +
-          controles +
-        '</article>';
-      }).join("");
-    } catch(err) {
-      $("listaChamados").innerHTML = "<p style='margin-top:12px;color:#b91c1c'>Erro ao renderizar chamados: " + esc(err && err.message ? err.message : err) + "</p>";
-    }
+        '</div>' +
+        '<div class="meta">' +
+          'Loja: ' + esc((loja && loja.nome) || c.lojaNome || "-") +
+          ' • Base: ' + esc((base && base.nome) || c.baseNome || "-") + '<br>' +
+          'Setor: ' + esc(c.setor || "PDV / Frente de Caixa") +
+          ' • Volante atual: ' + esc(c.volanteNome || "Sem volante") + '<br>' +
+          'Abertura: ' + esc(c.abertura || "-") +
+          ' • Eventos: ' + totalEntradas + '/' + MAX_EVENTOS + '<br>' +
+          'Obs.: ' + esc(c.obs || "-") +
+        '</div>' +
+        '<div class="etapas-box"><strong>Responsáveis por etapa:</strong> ' + esc(resumoEtapasAtendimento(c)) + entradasHtml + '</div>' +
+        acoesHtml +
+      '</div>';
+    }).join("");
   }
 
+  function exportarCsv(){
+    var chamados = ler(CHAMADOS_KEY).map(normalizarChamado);
+    var linhas = [["ticket", "status", "ciclo", "eventos", "etapa_1", "etapa_2", "encerrado_definitivo"]];
+    chamados.forEach(function(c){
+      linhas.push([
+        c.ticket || c.id,
+        c.status,
+        c.ciclo,
+        c.entradas.length + "/" + MAX_EVENTOS,
+        c.atendimentoEtapa1 || "",
+        c.atendimentoEtapa2 || "",
+        c.encerradoDefinitivo ? "sim" : "nao"
+      ]);
+    });
+    var csv = linhas.map(function(r){
+      return r.map(function(v){ return '"' + String(v || "").replace(/"/g, '""') + '"'; }).join(";");
+    }).join("\n");
+    var blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "chamados_ti_controle.csv";
+    a.click();
+  }
+
+  $("filtroStatus").addEventListener("change", render);
+  $("busca").addEventListener("input", render);
+  $("btnExportarCsv").addEventListener("click", exportarCsv);
+
   $("listaChamados").addEventListener("change", function(e){
-    var el = e.target;
-    var acao = el.getAttribute("data-acao");
-    var id = el.getAttribute("data-id");
-    if (!acao || !id) return;
+    var volanteId = e.target.getAttribute("data-volante");
+    var statusId = e.target.getAttribute("data-status");
+    var id = volanteId || statusId;
+    if (!id) return;
 
-    var chamados = ler(CHAMADOS_KEY);
+    var chamados = ler(CHAMADOS_KEY).map(normalizarChamado);
     var tecs = ler(TEC_KEY);
-    var lojas = ler(LOJAS_KEY);
-    var idx = chamados.findIndex(function(c){ return c && String(c.id) === String(id); });
+    var idx = chamados.findIndex(function(c){ return String(c.id) === String(id); });
     if (idx === -1) return;
+    var c = chamados[idx];
 
-    var tecAnterior = resolverTecnicoDoChamado(chamados[idx], tecs);
-
-    if (acao === "volante") {
-      if (!el.value) {
-        chamados[idx].volanteId = "";
-        chamados[idx].volanteNome = "";
-        chamados[idx].contatoVolante = "";
-        if (chamados[idx].status === "despachado") chamados[idx].status = "aberto";
-        gravar(CHAMADOS_KEY, chamados);
-        sincronizarPresencaTecnico(tecAnterior, chamados);
-        setMsg("Volante removido do ticket #" + (chamados[idx].ticket || id) + ".");
-        render();
-        return;
-      }
-
-      var tec = tecs.find(function(t){ return String(t.id) === String(el.value); });
-      if (!tec) return;
-
-      if (tecnicoEstaDeFolga(tec)) {
-        setMsg("Bloqueado: " + tec.nome + " está em folga/indisponível e não pode receber chamados.", true);
-        render();
-        return;
-      }
-
-      if (!tecnicoPodeAtenderLoja(tec, chamados[idx], lojas)) {
-        setMsg(
-          "Bloqueado: " + tec.nome + " não tem permissão para atender a loja \"" + (chamados[idx].lojaNome || "-") + "\".",
-          true
-        );
-        render();
-        return;
-      }
-
-      var conflito = buscarChamadoAtivoDoTecnico(tec, id, chamados, tecs);
-      if (conflito) {
-        setMsg(
-          "Bloqueado: " + tec.nome + " já possui o chamado ativo #" + (conflito.ticket || conflito.id) +
-          " (" + conflito.status + "). Conclua-o antes de atribuir outro chamado.",
-          true
-        );
-        render();
-        return;
-      }
-
-      var statusAlvo = chamados[idx].status === "aberto" ? "despachado" : chamados[idx].status;
-      var checkVol = avaliarReabertura(chamados[idx], statusAlvo);
-      if (!checkVol.permitido) {
-        setMsg(checkVol.motivo, true);
-        render();
-        return;
-      }
-
-      chamados[idx].volanteId = tec.id;
-      chamados[idx].volanteNome = tec.nome;
-      chamados[idx].contatoVolante = tec.telefone || "";
-      chamados[idx].status = statusAlvo;
-      gravar(CHAMADOS_KEY, chamados);
-      sincronizarPresencaTecnico(tecAnterior, chamados);
-      sincronizarPresencaTecnico(tec, chamados);
-      setMsg("Volante " + tec.nome + " atribuído ao ticket #" + (chamados[idx].ticket || id) + ".");
+    if (c.status === "concluido") {
+      $("msgTopo").textContent = "Chamado concluído não permite alteração de volante ou status.";
+      $("msgTopo").className = "msg err";
       render();
       return;
     }
 
-    if (acao === "status") {
-      var novoStatus = el.value;
-      var tecAtual = resolverTecnicoDoChamado(chamados[idx], tecs);
-      if (tecAtual && STATUS_ATIVOS.indexOf(novoStatus) !== -1) {
-        if (tecnicoEstaDeFolga(tecAtual)) {
-          setMsg("Bloqueado: " + tecAtual.nome + " está em folga/indisponível.", true);
-          render();
-          return;
-        }
-        if (!tecnicoPodeAtenderLoja(tecAtual, chamados[idx], lojas)) {
-          setMsg(
-            "Bloqueado: " + tecAtual.nome + " não tem permissão para atender a loja \"" + (chamados[idx].lojaNome || "-") + "\".",
-            true
-          );
-          render();
-          return;
-        }
-        var conflitoStatus = buscarChamadoAtivoDoTecnico(tecAtual, id, chamados, tecs);
-        if (conflitoStatus) {
-          setMsg(
-            "Bloqueado: " + tecAtual.nome + " já tem outro chamado ativo (#" + (conflitoStatus.ticket || conflitoStatus.id) + ").",
-            true
-          );
-          render();
-          return;
-        }
+    if (volanteId) {
+      var novoTecId = e.target.value;
+      var tec = tecs.find(function(t){ return String(t.id) === String(novoTecId); });
+      liberarVolanteDeChamado(tecs, c.id);
+      if (tec) {
+        tec.chamadoAtivoId = c.id;
+        c.volanteId = tec.id;
+        c.volanteNome = tec.nome;
+        if (c.ciclo === 1 && !c.atendimentoEtapa1) c.atendimentoEtapa1 = tec.nome;
+        if (c.ciclo >= 2) c.atendimentoEtapa2 = tec.nome;
+        registrarEntrada(c, "atribuicao_volante", "Volante definido na fila", tec.nome);
+      } else {
+        c.volanteId = "";
+        c.volanteNome = "";
+        registrarEntrada(c, "remocao_volante", "Volante removido", "Sem volante");
       }
-
-      var checkReab = avaliarReabertura(chamados[idx], novoStatus);
-      if (!checkReab.permitido) {
-        setMsg(checkReab.motivo, true);
-        render();
-        return;
-      }
-
-      chamados[idx].status = novoStatus;
-      if (tecAtual) {
-        chamados[idx].volanteId = tecAtual.id;
-        chamados[idx].volanteNome = tecAtual.nome;
-      }
-      gravar(CHAMADOS_KEY, chamados);
-      sincronizarPresencaTecnico(tecAtual, chamados);
-      var msgExtra = checkReab.reabriuAgora
-        ? " (reabertura única ativada: etapas 7 a 12 liberadas)"
-        : "";
-      setMsg("Status do ticket #" + (chamados[idx].ticket || id) + " atualizado para " + novoStatus + msgExtra + ".");
-      render();
+      if (c.status === "aberto" && tec) c.status = "despachado";
     }
+
+    if (statusId) {
+      var novoStatus = e.target.value;
+      c.status = novoStatus;
+      if (novoStatus === "concluido") {
+        if (c.ciclo === 1 && !c.atendimentoEtapa1 && c.volanteNome) c.atendimentoEtapa1 = c.volanteNome;
+        if (c.ciclo >= 2 && c.volanteNome) c.atendimentoEtapa2 = c.volanteNome;
+        registrarEntrada(c, "conclusao", "Encerrado no ciclo " + c.ciclo, c.volanteNome || "Sem volante");
+        liberarVolanteDeChamado(tecs, c.id);
+        if (c.reaberturasUsadas >= 1 || c.entradas.length >= MAX_EVENTOS) {
+          c.encerradoDefinitivo = true;
+        }
+      } else {
+        registrarEntrada(c, "status_" + novoStatus, "Status alterado para " + novoStatus, c.volanteNome || "Sem volante");
+      }
+    }
+
+    chamados[idx] = normalizarChamado(c);
+    gravar(CHAMADOS_KEY, chamados);
+    gravar(TEC_KEY, tecs);
+    $("msgTopo").textContent = "Chamado #" + (c.ticket || c.id) + " atualizado (" + c.entradas.length + "/" + MAX_EVENTOS + " eventos).";
+    $("msgTopo").className = "msg";
+    render();
   });
 
-  $("btnExportarCsv").addEventListener("click", function(){
-    var chamados = ler(CHAMADOS_KEY);
-    var linhas = [["ticket","status","ciclo","reaberto","loja","base","setor","volante","etapas","abertura"]];
-    chamados.forEach(function(c){
-      if (!c) return;
-      linhas.push([
-        c.ticket||"", c.status||"", c.cicloAtual||1, c.reaberto?"sim":"nao",
-        c.lojaNome||"", c.baseNome||"", c.setor||"", c.volanteNome||"",
-        Array.isArray(c.etapas)?Math.min(c.etapas.length, MAX_ETAPAS):0, c.aberturaEm||""
-      ]);
-    });
-    var csv = "\uFEFF" + linhas.map(function(r){
-      return r.map(function(v){ return '"' + String(v).replace(/"/g,'""') + '"'; }).join(";");
-    }).join("\n");
-    var blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement("a");
-    a.href = url;
-    a.download = "chamados_ti_controle.csv";
-    a.click();
-    URL.revokeObjectURL(url);
+  $("listaChamados").addEventListener("click", function(e){
+    var id = e.target.getAttribute("data-reabrir");
+    if (!id) return;
+    var chamados = ler(CHAMADOS_KEY).map(normalizarChamado);
+    var idx = chamados.findIndex(function(c){ return String(c.id) === String(id); });
+    if (idx === -1) return;
+    var c = chamados[idx];
+
+    if (!podeReabrir(c)) {
+      $("msgTopo").textContent = "Este chamado já atingiu o limite de reabertura ou de 12 eventos e está travado.";
+      $("msgTopo").className = "msg err";
+      render();
+      return;
+    }
+
+    c.ciclo = 2;
+    c.reaberturasUsadas = 1;
+    c.status = "aberto";
+    c.volanteId = "";
+    c.volanteNome = "";
+    registrarEntrada(c, "reabertura", "Reaberto para 2ª etapa", "Aguardando volante");
+
+    chamados[idx] = normalizarChamado(c);
+    gravar(CHAMADOS_KEY, chamados);
+    $("msgTopo").textContent = "Chamado #" + (c.ticket || c.id) + " reaberto para a 2ª etapa.";
+    $("msgTopo").className = "msg";
+    render();
   });
 
-  $("filtroStatus").addEventListener("change", render);
-  $("filtroBusca").addEventListener("input", render);
-  window.addEventListener("storage", function(e){
-    if (!e || e.key === CHAMADOS_KEY || e.key === TEC_KEY || e.key === LOJAS_KEY) render();
-  });
   render();
 })();
 </script>
