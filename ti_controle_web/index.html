@@ -20,8 +20,8 @@ header p{margin:4px 0 0;font-size:13px;opacity:.9}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
 label{display:block;font-size:12px;font-weight:bold;color:#334155;margin-bottom:4px}
 input,select,textarea{width:100%;padding:9px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13.5px;font-family:Arial,sans-serif}
-.etapas{display:grid;gap:8px;margin-top:14px}
-.etapa{border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px;background:#f8fafc;font-size:13px}
+.etapas{display:grid;gap:4px;margin-top:10px;max-height:220px;overflow:auto}
+.etapa{border:1px solid #e2e8f0;border-radius:8px;padding:6px 10px;display:flex;justify-content:space-between;align-items:center;gap:8px;background:#f8fafc;font-size:12px}
 .etapa.done{border-color:#99f6e4;background:#f0fdfa}
 .map-wrap{margin-top:14px;border:1px solid #cbd5e1;border-radius:10px;overflow:hidden;background:#e2e8f0}
 #mapaVolante{width:100%;height:320px}
@@ -81,9 +81,6 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
 
     <div class="actions">
       <button type="button" class="teal" id="btnRegistrarEtapa">Registrar próxima etapa (GPS)</button>
-      <button type="button" class="outline" id="btnSimularCiclo1">Preencher demo 1–6</button>
-      <button type="button" class="outline" id="btnSimularCiclo2">Preencher demo 7–12</button>
-      <button type="button" class="primary" id="btnGerarPdf">Gerar PDF</button>
     </div>
     <div class="msg" id="msg"></div>
 
@@ -93,11 +90,30 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
       <div id="mapaVolante"></div>
     </div>
 
-    <div style="margin-top:14px">
+    <div class="grid" style="margin-top:14px">
+      <div>
+        <label for="situacaoEnc">Situação do atendimento</label>
+        <select id="situacaoEnc">
+          <option value="SOLUCIONADO">Solucionado</option>
+          <option value="PENDENTE">Pendente</option>
+        </select>
+      </div>
+      <div>
+        <label for="atendenteNome">Atendente / Responsável</label>
+        <input id="atendenteNome" placeholder="Nome de quem validou">
+      </div>
+      <div>
+        <label for="obsEnc">Observação</label>
+        <input id="obsEnc" placeholder="Observações do atendimento">
+      </div>
+    </div>
+    <div style="margin-top:12px">
       <label>Assinatura do responsável</label>
-      <canvas id="sigCanvas" class="sig" width="440" height="110"></canvas>
+      <canvas id="sigCanvas" class="sig" width="440" height="95"></canvas>
       <div class="actions">
         <button type="button" class="outline" id="btnLimparAss">Limpar assinatura</button>
+        <button type="button" class="primary" id="btnEncerrarChamado">Encerrar chamado</button>
+        <button type="button" class="outline" id="btnGerarPdf">Gerar PDF</button>
       </div>
     </div>
   </section>
@@ -226,6 +242,23 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     }
   }
 
+  function nomeEtapaLimpo(tipo, idx){
+    var t = String(tipo || "").toLowerCase();
+    if (t.indexOf("1. sa") === 0 || t.indexOf("saida_base") !== -1) return NOMES_ETAPAS[0];
+    if (t.indexOf("2. cheg") === 0 || t.indexOf("chegada_loja") !== -1) return NOMES_ETAPAS[1];
+    if (t.indexOf("3. in") === 0 || t.indexOf("inicio") !== -1) return NOMES_ETAPAS[2];
+    if (t.indexOf("4. fin") === 0 || t.indexOf("fim") !== -1) return NOMES_ETAPAS[3];
+    if (t.indexOf("5. sa") === 0 || t.indexOf("saida_loja") !== -1) return NOMES_ETAPAS[4];
+    if (t.indexOf("6. cheg") === 0 || t.indexOf("chegada_base") !== -1) return NOMES_ETAPAS[5];
+    if (t.indexOf("7. sa") === 0) return NOMES_ETAPAS[6];
+    if (t.indexOf("8. cheg") === 0) return NOMES_ETAPAS[7];
+    if (t.indexOf("9. in") === 0) return NOMES_ETAPAS[8];
+    if (t.indexOf("10. fin") === 0) return NOMES_ETAPAS[9];
+    if (t.indexOf("11. sa") === 0) return NOMES_ETAPAS[10];
+    if (t.indexOf("12. cheg") === 0) return NOMES_ETAPAS[11];
+    return NOMES_ETAPAS[idx] || tipo || ("Etapa " + (idx + 1));
+  }
+
   function renderLista(){
     var el = $("listaEtapas");
     if (!etapas.length){
@@ -233,8 +266,8 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
       return;
     }
     el.innerHTML = etapas.map(function(e){
-      return "<div class='etapa done'><div><strong>" + esc(e.nome) + "</strong><br><small style='color:#475569'>GPS: " +
-        e.lat.toFixed(5) + ", " + e.lng.toFixed(5) + " • " + esc(e.origem) + "</small></div><div>" + esc(e.dataHora) + "</div></div>";
+      return "<div class='etapa done'><span><strong>" + esc(e.nome) + "</strong> <small style='color:#64748b'>(" +
+        e.lat.toFixed(5) + ", " + e.lng.toFixed(5) + ")</small></span><span>" + esc(e.dataHora) + "</span></div>";
     }).join("");
   }
 
@@ -428,13 +461,40 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     return c.toDataURL("image/png");
   }
 
+  $("btnEncerrarChamado").addEventListener("click", function(){
+    var sit = $("situacaoEnc").value || "SOLUCIONADO";
+    var atendente = ($("atendenteNome").value || "").trim();
+    var obs = ($("obsEnc").value || "").trim();
+    if (!atendente){
+      $("msg").textContent = "Informe o nome do atendente / responsável para encerrar.";
+      return;
+    }
+    try {
+      var arr = JSON.parse(localStorage.getItem(CHAMADOS_KEY) || "[]");
+      var ticket = ($("ticketNum").value || "").trim();
+      var idx = arr.findIndex(function(c){ return String(c.ticket || c.id) === ticket; });
+      if (idx !== -1){
+        arr[idx].status = "concluido";
+        arr[idx].situacaoFinal = sit;
+        arr[idx].validadoPor = atendente;
+        arr[idx].obsEncerramento = obs;
+        arr[idx].assinaturaDataUrl = sig.toDataURL("image/png");
+        localStorage.setItem(CHAMADOS_KEY, JSON.stringify(arr));
+      }
+    } catch(e){}
+    $("msg").textContent = "Chamado encerrado como " + sit + " por " + atendente + ".";
+  });
+
   $("btnGerarPdf").addEventListener("click", function(){
     var ticket = $("ticketNum").value || "-";
     var cicloAtual = etapas.some(function(e){ return e.numero > 6; }) ? "2/2" : "1/2";
     $("pdfSub").textContent = "Ticket #" + ticket + " • Ciclo " + cicloAtual + " • Etapas " + etapas.length + "/12";
     $("pdfData").textContent = new Date().toLocaleString("pt-BR");
     $("pdfInfoEsq").innerHTML = "<strong>Técnico:</strong> " + esc($("tecnicoNome").value) + "<br><strong>Base:</strong> " + esc($("baseNome").value) + "<br><strong>Loja:</strong> " + esc($("lojaNome").value);
-    $("pdfInfoDir").innerHTML = "<strong>Total de eventos:</strong> " + etapas.length + "/12<br><strong>Reabertura:</strong> " + (cicloAtual === "2/2" ? "Sim (7–12)" : "Não");
+    var sit = $("situacaoEnc").value || "SOLUCIONADO";
+    var atendente = $("atendenteNome").value || "-";
+    var obs = $("obsEnc").value || "-";
+    $("pdfInfoDir").innerHTML = "<strong>Situação:</strong> " + esc(sit) + "<br><strong>Atendente:</strong> " + esc(atendente) + "<br><strong>Observação:</strong> " + esc(obs);
 
     $("pdfMapaImg").src = gerarMapaCanvasParaPdf();
     var gpsUnicos = {};
@@ -494,16 +554,25 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
       $("baseNome").value = (base && base.nome) || chamadoTec.baseNome || "Matriz";
 
       if (Array.isArray(chamadoTec.entradas) && chamadoTec.entradas.length){
-        etapas = chamadoTec.entradas.map(function(en, i){
+        var uteis = chamadoTec.entradas.filter(function(en){
+          var tp = String((en && en.tipo) || "").toLowerCase();
+          return tp.indexOf("remocao_volante") === -1 &&
+                 tp.indexOf("atribuicao_volante") === -1 &&
+                 tp.indexOf("status_") !== 0 &&
+                 tp !== "reabertura";
+        });
+        etapas = uteis.slice(0, 12).map(function(en, i){
           return {
-            numero: en.numero || (i + 1),
-            nome: en.tipo || NOMES_ETAPAS[i] || ("Evento #" + (i + 1)),
+            numero: i + 1,
+            nome: nomeEtapaLimpo(en.tipo, i),
             dataHora: en.dataHora || "",
             lat: (typeof en.lat === "number") ? en.lat : coordReferencia()[0],
             lng: (typeof en.lng === "number") ? en.lng : coordReferencia()[1],
             origem: en.origem || "registro"
           };
         });
+      } else {
+        etapas = [];
       }
 
       $("bannerChamado").textContent =
