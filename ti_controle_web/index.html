@@ -350,10 +350,42 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
           return { ciclo: en.ciclo, volante: en.volante, local: en.local, tipo: en.tipo, dataHora: en.dataHora, lat: en.lat, lng: en.lng, origem: en.origem };
         });
         arr[idx].ciclo = entradas.some(function(x){ return x.ciclo === 2; }) ? 2 : 1;
-        arr[idx].status = entradas.length >= 6 ? "concluido" : arr[idx].status;
+        arr[idx].localAtual = $("lojaNome").value || arr[idx].localAtual || "";
         localStorage.setItem(CHAMADOS_KEY, JSON.stringify(arr));
       }
     } catch(e){}
+  }
+
+  function cicloAtualCompleto(){
+    if (!etapas.length) return false;
+    if (etapas.length >= 12) return true;
+    var ciclo = etapas.some(function(e){ return e.numero > 6; }) ? 2 : 1;
+    return ciclo === 1 && etapas.length >= 6;
+  }
+
+  function atualizarEstadoBotoes(){
+    var btnReg = $("btnRegistrarEtapa");
+    var btnEnc = $("btnEncerrarChamado");
+    var tecSelecionado = Boolean($("atalhoTec") && $("atalhoTec").value);
+    var temChamado = Boolean(($("ticketNum") && $("ticketNum").value || "").trim());
+    var bloqueadoCiclo = cicloAtualCompleto();
+
+    if (btnReg){
+      var desabReg = (tecSelecionado && !temChamado) || bloqueadoCiclo;
+      btnReg.disabled = desabReg;
+      btnReg.style.opacity = desabReg ? "0.5" : "1";
+      btnReg.style.cursor = desabReg ? "not-allowed" : "pointer";
+      btnReg.textContent = bloqueadoCiclo
+        ? (etapas.length >= 12 ? "Limite de 12 etapas atingido" : "Ciclo 1 concluído (6/6) — finalize abaixo")
+        : "Registrar próxima etapa (GPS)";
+    }
+
+    if (btnEnc){
+      var desabEnc = (tecSelecionado && !temChamado) || !temChamado;
+      btnEnc.disabled = desabEnc;
+      btnEnc.style.opacity = desabEnc ? "0.5" : "1";
+      btnEnc.style.cursor = desabEnc ? "not-allowed" : "pointer";
+    }
   }
 
   function addEtapa(idx, gps){
@@ -368,11 +400,15 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     renderLista();
     renderMapa();
     salvarNoChamado();
+    atualizarEstadoBotoes();
   }
 
   $("btnRegistrarEtapa").addEventListener("click", function(){
-    if (etapas.length >= 12){
-      $("msg").textContent = "Limite de 12 etapas atingido.";
+    if (cicloAtualCompleto()){
+      $("msg").textContent = etapas.length >= 12
+        ? "Limite de 12 etapas atingido."
+        : "6. Chegada à Base registrada: ciclo 1 concluído. Finalize o chamado abaixo.";
+      atualizarEstadoBotoes();
       return;
     }
     var prox = etapas.length;
@@ -515,12 +551,35 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
       var arr = JSON.parse(localStorage.getItem(CHAMADOS_KEY) || "[]");
       var ticket = ($("ticketNum").value || "").trim();
       var idx = arr.findIndex(function(c){ return String(c.ticket || c.id) === ticket; });
+      if (idx === -1 && ticket){
+        idx = arr.findIndex(function(c){ return String(c.id || "") === ticket; });
+      }
       if (idx !== -1){
+        var entradasAtuais = etapas.map(function(e, i){
+          return {
+            numero: i + 1,
+            ciclo: (i + 1) > 6 ? 2 : 1,
+            tipo: e.nome,
+            volante: $("tecnicoNome").value,
+            local: $("lojaNome").value,
+            usuario: $("tecnicoNome").value,
+            dataHora: e.dataHora,
+            lat: e.lat,
+            lng: e.lng,
+            origem: e.origem
+          };
+        });
+        arr[idx].entradas = entradasAtuais;
+        arr[idx].etapas = entradasAtuais;
         arr[idx].status = "concluido";
         arr[idx].situacaoFinal = sit;
         arr[idx].validadoPor = atendente;
         arr[idx].obsEncerramento = obs;
         arr[idx].assinaturaDataUrl = sig.toDataURL("image/png");
+        arr[idx].encerradoEm = new Date().toLocaleString("pt-BR");
+        if (etapas.length >= 12 || Number(arr[idx].ciclo || 1) >= 2){
+          arr[idx].encerradoDefinitivo = true;
+        }
         localStorage.setItem(CHAMADOS_KEY, JSON.stringify(arr));
       }
     } catch(e){}
@@ -857,6 +916,7 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
 
     renderLista();
     renderMapa();
+    atualizarEstadoBotoes();
   }
 
   $("atalhoTec").addEventListener("change", function(){
