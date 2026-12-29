@@ -163,10 +163,14 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     "10. Final do Atendimento", "11. Saída da Loja", "12. Chegada à Base"
   ];
   var COORD_BASE = {
+    "vila maria": [-23.5245, -46.5786],
+    "atacadao vila maria": [-23.5245, -46.5786],
+    "atacadão vila maria": [-23.5245, -46.5786],
     "vila guilherme": [-23.5168, -46.6155],
     "paulista": [-23.5614, -46.6559],
-    "vila maria": [-23.5142, -46.5917],
-    "copacabana": [-22.9711, -43.1822],
+    "santana": [-23.5025, -46.6248],
+    "tucuruvi": [-23.4806, -46.6033],
+    "parque novo mundo": [-23.5175, -46.5665],
     "matriz": [-23.5489, -46.6388]
   };
   var etapas = [];
@@ -180,12 +184,39 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     });
   }
   function coordReferencia(){
-    var loja = ($("lojaNome").value || "").toLowerCase();
-    var chaves = Object.keys(COORD_BASE);
+    var loja = String($("lojaNome").value || "").trim().toLowerCase();
+    if (loja) {
+      try {
+        var custom = JSON.parse(localStorage.getItem("ti_controle_coords_v4") || "{}");
+        if (custom && custom[loja] && typeof custom[loja].lat === "number" && typeof custom[loja].lng === "number") {
+          return [custom[loja].lat, custom[loja].lng];
+        }
+      } catch(e){}
+      try {
+        var geoCache = JSON.parse(localStorage.getItem("ti_controle_geocode_cache_v4") || "{}");
+        if (geoCache && geoCache[loja] && typeof geoCache[loja].lat === "number" && typeof geoCache[loja].lng === "number") {
+          return [geoCache[loja].lat, geoCache[loja].lng];
+        }
+      } catch(e){}
+      var listas = [lerJson("ti_controle_lojas_v4", []), lerJson("ti_controle_bases_v4", [])];
+      for (var l = 0; l < listas.length; l++) {
+        var arr = listas[l] || [];
+        for (var k = 0; k < arr.length; k++) {
+          var item = arr[k];
+          var n = String((item && (item.nome || item.local)) || "").trim().toLowerCase();
+          if (n && (n === loja || n.indexOf(loja) !== -1 || loja.indexOf(n) !== -1)) {
+            var lat = Number(item.lat != null ? item.lat : (item.latitude != null ? item.latitude : (item.coords && item.coords.lat)));
+            var lng = Number(item.lng != null ? item.lng : (item.longitude != null ? item.longitude : (item.coords && item.coords.lng)));
+            if (isFinite(lat) && isFinite(lng)) return [lat, lng];
+          }
+        }
+      }
+    }
+    var chaves = Object.keys(COORD_BASE).sort(function(a, b){ return b.length - a.length; });
     for (var i = 0; i < chaves.length; i++){
       if (loja.indexOf(chaves[i]) !== -1) return COORD_BASE[chaves[i]];
     }
-    return [-23.5168, -46.6155];
+    return [-23.5245, -46.5786];
   }
 
   function initMapa(){
@@ -207,8 +238,11 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     var contagem = {};
 
     etapas.forEach(function(e, i){
-      var lat = (typeof e.lat === "number") ? e.lat : ref[0];
-      var lng = (typeof e.lng === "number") ? e.lng : ref[1];
+      var lojaAtual = ($("lojaNome").value || "").toLowerCase();
+      var coordConflita = (typeof e.lat === "number" && typeof e.lng === "number" &&
+        lojaAtual.indexOf("copacabana") === -1 && e.lat > -23.05);
+      var lat = (typeof e.lat === "number" && !coordConflita) ? e.lat : ref[0];
+      var lng = (typeof e.lng === "number" && !coordConflita) ? e.lng : ref[1];
       var key = lat.toFixed(5) + "," + lng.toFixed(5);
       var occ = contagem[key] || 0;
       contagem[key] = occ + 1;
@@ -239,6 +273,8 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     }
     if (coords.length){
       mapa.fitBounds(L.latLngBounds(coords).pad(0.45), { maxZoom: 16 });
+    } else {
+      mapa.setView(ref, 15);
     }
   }
 
@@ -533,9 +569,23 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     var sel = $("atalhoTec");
     var atualId = forcarTecId || (sel && sel.value) || "";
 
-    var ativo = chamados.find(function(c){ return c.status !== "concluido" && c.volanteId; }) ||
-                chamados.find(function(c){ return c.status !== "concluido"; }) ||
-                chamados[0] || null;
+    function isChamadoFinalizado(c){
+      if (!c) return true;
+      var entradas = Array.isArray(c.entradas) ? c.entradas : [];
+      var qtdEventos = Math.max(entradas.length, Number(c.etapasCount || c.eventosCount || 0));
+      return Boolean(
+        c.encerradoDefinitivo ||
+        c.travado ||
+        c.finalizado ||
+        (c.status === "concluido" && (Number(c.ciclo || 1) >= 2 || Number(c.reaberturasUsadas || 0) >= 1 || qtdEventos >= 12))
+      );
+    }
+
+    var abertos = chamados.filter(function(c){ return !isChamadoFinalizado(c); });
+
+    var ativo = abertos.find(function(c){ return c.status !== "concluido" && c.volanteId; }) ||
+                abertos.find(function(c){ return c.status !== "concluido"; }) ||
+                abertos[0] || null;
 
     if (!atualId && ativo && ativo.volanteId) atualId = String(ativo.volanteId);
 
@@ -547,17 +597,70 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     }
 
     var tec = tecs.find(function(t){ return String(t.id) === String(atualId); }) || null;
-    var chamadoTec = (tec && chamados.find(function(c){ return String(c.volanteId) === String(tec.id) && c.status !== "concluido"; })) ||
-                     (tec && chamados.find(function(c){ return String(c.volanteId) === String(tec.id); })) ||
-                     ativo;
+    var chamadoTec = null;
+    if (tec) {
+      chamadoTec = abertos.find(function(c){ return String(c.volanteId) === String(tec.id) && c.status !== "concluido"; }) ||
+                   abertos.find(function(c){ return String(c.volanteId) === String(tec.id); }) ||
+                   abertos.find(function(c){ return !c.volanteId && c.status !== "concluido"; }) ||
+                   abertos.find(function(c){ return !c.volanteId; }) ||
+                   null;
+    } else {
+      chamadoTec = ativo;
+    }
+
+    var camposBloqueaveis = ["ticketNum", "tecnicoNome", "baseNome", "lojaNome"];
+    var bloquearCampos = Boolean(tec || chamadoTec);
+    camposBloqueaveis.forEach(function(id){
+      var el = $(id);
+      if (el) {
+        el.readOnly = bloquearCampos;
+        el.style.background = bloquearCampos ? "#f1f5f9" : "#fff";
+        el.style.color = bloquearCampos ? "#334155" : "#202b38";
+      }
+    });
 
     if (tec) $("tecnicoNome").value = tec.nome || "";
+    else if (!bloquearCampos) $("tecnicoNome").value = "";
+
+    // Limpa/carrega os campos de encerramento e assinatura de acordo com o chamado vinculado
+    function aplicarDadosEncerramento(ch){
+      var sitEl = $("situacaoEnc");
+      var atenEl = $("atendenteNome");
+      var obsEl = $("obsEnc");
+      var msgEl = $("msg");
+      if (ch && (ch.situacaoFinal || ch.validadoPor || ch.obsEncerramento || ch.assinaturaDataUrl)){
+        if (sitEl) sitEl.value = ch.situacaoFinal || "SOLUCIONADO";
+        if (atenEl) atenEl.value = ch.validadoPor || "";
+        if (obsEl) obsEl.value = ch.obsEncerramento || "";
+        if (ctx && sig){
+          ctx.clearRect(0, 0, sig.width, sig.height);
+          if (ch.assinaturaDataUrl){
+            var img = new Image();
+            img.onload = function(){ ctx.drawImage(img, 0, 0, sig.width, sig.height); };
+            img.src = ch.assinaturaDataUrl;
+          }
+        }
+        if (msgEl && ch.status === "concluido" && ch.validadoPor){
+          msgEl.textContent = "Chamado encerrado como " + (ch.situacaoFinal || "SOLUCIONADO") + " por " + ch.validadoPor + ".";
+        } else if (msgEl){
+          msgEl.textContent = "";
+        }
+      } else {
+        if (sitEl) sitEl.value = "SOLUCIONADO";
+        if (atenEl) atenEl.value = "";
+        if (obsEl) obsEl.value = "";
+        if (ctx && sig) ctx.clearRect(0, 0, sig.width, sig.height);
+        if (msgEl) msgEl.textContent = "";
+      }
+    }
+
     if (chamadoTec){
       $("ticketNum").value = chamadoTec.ticket || chamadoTec.id || "";
       var loja = lojas.find(function(l){ return String(l.id) === String(chamadoTec.lojaId); });
       var base = bases.find(function(b){ return String(b.id) === String((loja && loja.baseId) || chamadoTec.baseId); });
       $("lojaNome").value = (loja && loja.nome) || chamadoTec.lojaNome || "";
       $("baseNome").value = (base && base.nome) || chamadoTec.baseNome || "Matriz";
+      aplicarDadosEncerramento(chamadoTec);
 
       if (Array.isArray(chamadoTec.entradas) && chamadoTec.entradas.length){
         var uteis = chamadoTec.entradas.filter(function(en){
@@ -572,8 +675,8 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
             numero: i + 1,
             nome: nomeEtapaLimpo(en.tipo, i),
             dataHora: en.dataHora || "",
-            lat: (typeof en.lat === "number") ? en.lat : coordReferencia()[0],
-            lng: (typeof en.lng === "number") ? en.lng : coordReferencia()[1],
+            lat: (typeof en.lat === "number" && !(String($("lojaNome").value || "").toLowerCase().indexOf("copacabana") === -1 && en.lat > -23.05)) ? en.lat : coordReferencia()[0],
+            lng: (typeof en.lng === "number" && !(String($("lojaNome").value || "").toLowerCase().indexOf("copacabana") === -1 && en.lng > -44.0)) ? en.lng : coordReferencia()[1],
             origem: en.origem || "registro"
           };
         });
@@ -588,7 +691,12 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
         " • Loja: " + ($("lojaNome").value || "-") +
         " • Base: " + ($("baseNome").value || "-");
     } else {
-      $("bannerChamado").textContent = "Nenhum chamado ativo encontrado no localStorage.";
+      etapas = [];
+      $("ticketNum").value = "";
+      $("baseNome").value = "";
+      $("lojaNome").value = "";
+      aplicarDadosEncerramento(null);
+      $("bannerChamado").textContent = "Nenhum chamado em aberto (todos os chamados de 12 etapas já foram finalizados).";
     }
 
     renderLista();
