@@ -67,7 +67,16 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
 .route-dot.warn{background:#b45309}
 .sim-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .sim-row select,.sim-row input{flex:1;min-width:180px}
+.map-box{border:1px solid #cbd5e1;border-radius:10px;padding:12px;background:#f8fafc}
+.map-canvas{width:100%;height:300px;border-radius:8px;overflow:hidden;border:1px solid #cbd5e1;background:#e2e8f0}
+.map-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:#334155}
+.map-legend span{display:inline-flex;align-items:center;gap:6px}
+.dot-c1{width:10px;height:10px;border-radius:50%;background:#123b66;display:inline-block}
+.dot-c2{width:10px;height:10px;border-radius:50%;background:#0f766e;display:inline-block}
+.dot-dest{width:10px;height:10px;border-radius:50%;background:#b45309;display:inline-block}
 </style>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 </head>
 <body>
 <div class="wrap">
@@ -131,6 +140,153 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
   var LOJAS_KEY = "ti_controle_lojas_v4";
   var MAX_EVENTOS = 12;
   var monitorTicketId = null;
+  var mapaInstancia = null;
+  var mapaCamadas = null;
+
+  var COORD_CONHECIDAS = {
+    "copacabana": [-22.9711, -43.1822],
+    "paulista": [-23.5614, -46.6559],
+    "vila maria": [-23.5142, -46.5917],
+    "vila guilherme": [-23.5204, -46.6186],
+    "sao paulo": [-23.5505, -46.6333],
+    "são paulo": [-23.5505, -46.6333],
+    "matriz": [-23.5489, -46.6388],
+    "centro": [-23.5489, -46.6388]
+  };
+
+  function hashOffset(texto){
+    var h = 0;
+    for (var i = 0; i < texto.length; i++) h = (h * 31 + texto.charCodeAt(i)) % 1000;
+    return [((h % 21) - 10) * 0.0025, ((Math.floor(h / 21) % 21) - 10) * 0.0025];
+  }
+
+  function resolverCoordenadas(local, entrada){
+    if (entrada && typeof entrada.lat === "number" && typeof entrada.lng === "number") {
+      return { lat: entrada.lat, lng: entrada.lng, aproximado: false };
+    }
+    var txt = String(local || "").toLowerCase();
+    var chaves = Object.keys(COORD_CONHECIDAS);
+    for (var i = 0; i < chaves.length; i++) {
+      if (txt.indexOf(chaves[i]) !== -1) {
+        var base = COORD_CONHECIDAS[chaves[i]];
+        var off = hashOffset(txt);
+        return { lat: base[0] + off[0], lng: base[1] + off[1], aproximado: true };
+      }
+    }
+    var off2 = hashOffset(txt || "padrao");
+    return { lat: -23.5505 + off2[0], lng: -46.6333 + off2[1], aproximado: true };
+  }
+
+  function montarPontosMapa(c, lojaNome){
+    var pontos = [];
+    if (c.rastroLocais && c.rastroLocais.length) {
+      c.rastroLocais.forEach(function(r, idx){
+        var coord = resolverCoordenadas(r.local, r);
+        pontos.push({
+          ordem: idx + 1,
+          ciclo: r.ciclo || 1,
+          local: r.local || lojaNome,
+          volante: r.volante || c.volanteNome || "Sem volante",
+          tipo: r.tipo || "deslocamento",
+          dataHora: r.dataHora || "-",
+          lat: coord.lat,
+          lng: coord.lng,
+          aproximado: coord.aproximado
+        });
+      });
+    } else if (c.entradas && c.entradas.length) {
+      c.entradas.forEach(function(en, idx){
+        var loc = en.local && en.local !== "-" ? en.local : lojaNome;
+        var coord = resolverCoordenadas(loc, en);
+        pontos.push({
+          ordem: idx + 1,
+          ciclo: en.ciclo || 1,
+          local: loc,
+          volante: en.volante || c.volanteNome || "Sem volante",
+          tipo: en.tipo || "evento",
+          dataHora: en.dataHora || "-",
+          lat: coord.lat,
+          lng: coord.lng,
+          aproximado: coord.aproximado
+        });
+      });
+    } else if (lojaNome && lojaNome !== "-") {
+      var coordDestino = resolverCoordenadas(lojaNome, c);
+      pontos.push({
+        ordem: 1,
+        ciclo: c.ciclo || 1,
+        local: lojaNome,
+        volante: c.volanteNome || "Sem volante",
+        tipo: "destino_registrado",
+        dataHora: c.abertura || "-",
+        lat: coordDestino.lat,
+        lng: coordDestino.lng,
+        aproximado: coordDestino.aproximado
+      });
+    }
+    return pontos;
+  }
+
+  function renderMapaMonitor(c, lojaNome){
+    var el = $("mapaMonitor");
+    if (!el) return;
+    if (typeof L === "undefined") {
+      el.innerHTML = "<div style='padding:16px;font-size:13px;color:#334155'>Mapa indisponível (sem conexão com o CDN do Leaflet). O rastro em lista e o histórico continuam ativos abaixo.</div>";
+      return;
+    }
+    if (!mapaInstancia) {
+      mapaInstancia = L.map("mapaMonitor", { zoomControl: true }).setView([-23.5505, -46.6333], 12);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "&copy; OpenStreetMap"
+      }).addTo(mapaInstancia);
+      mapaCamadas = L.layerGroup().addTo(mapaInstancia);
+    }
+    mapaCamadas.clearLayers();
+
+    var pontos = montarPontosMapa(c, lojaNome);
+    var coordsLinha = [];
+
+    pontos.forEach(function(p){
+      var cor = p.ciclo >= 2 ? "#0f766e" : "#123b66";
+      var marker = L.circleMarker([p.lat, p.lng], {
+        radius: 8,
+        color: "#ffffff",
+        weight: 2,
+        fillColor: cor,
+        fillOpacity: 0.95
+      }).addTo(mapaCamadas);
+      marker.bindPopup(
+        "<strong>#" + p.ordem + " • " + esc(p.local) + "</strong><br>" +
+        "Ciclo " + p.ciclo + "/2 • " + esc(p.tipo) + "<br>" +
+        "Volante: " + esc(p.volante) + "<br>" +
+        esc(p.dataHora) + (p.aproximado ? "<br><em>Coordenada estimada por referência</em>" : "")
+      );
+      coordsLinha.push([p.lat, p.lng]);
+    });
+
+    var destCoord = resolverCoordenadas(lojaNome, c);
+    L.circleMarker([destCoord.lat, destCoord.lng], {
+      radius: 10,
+      color: "#ffffff",
+      weight: 2,
+      fillColor: "#b45309",
+      fillOpacity: 0.95
+    }).addTo(mapaCamadas).bindPopup("<strong>Destino: " + esc(lojaNome) + "</strong>");
+
+    if (coordsLinha.length >= 2) {
+      L.polyline(coordsLinha, { color: "#0f766e", weight: 3, dashArray: "6,6" }).addTo(mapaCamadas);
+      mapaInstancia.fitBounds(L.latLngBounds(coordsLinha).pad(0.25));
+    } else if (coordsLinha.length === 1) {
+      mapaInstancia.setView(coordsLinha[0], 14);
+    } else {
+      mapaInstancia.setView([destCoord.lat, destCoord.lng], 13);
+    }
+
+    setTimeout(function(){
+      if (mapaInstancia) mapaInstancia.invalidateSize();
+    }, 120);
+  }
   var canal = (typeof BroadcastChannel !== "undefined") ? new BroadcastChannel("ti_controle_sync_v4") : null;
 
   function $(id){ return document.getElementById(id); }
@@ -415,9 +571,19 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
       '</div>' +
       '<div class="lock-note ' + (rota.classe === "warn" ? "final" : "") + '" style="margin-top:0">' + esc(rota.texto) + '</div>' +
       '<div class="etapas-box"><strong>Responsáveis por etapa:</strong> ' + esc(resumoEtapasAtendimento(c)) + '</div>' +
+      '<div class="map-box">' +
+        '<strong style="color:#123b66;display:block;margin-bottom:8px">Mapa de rota e marcações (1ª e 2ª etapa)</strong>' +
+        '<div id="mapaMonitor" class="map-canvas"></div>' +
+        '<div class="map-legend">' +
+          '<span><i class="dot-c1"></i> Ciclo 1</span>' +
+          '<span><i class="dot-c2"></i> Ciclo 2 (reabertura)</span>' +
+          '<span><i class="dot-dest"></i> Loja de destino</span>' +
+        '</div>' +
+      '</div>' +
       '<div class="route-box"><strong style="color:#123b66;display:block;margin-bottom:6px">Onde o colaborador passou (rastro)</strong>' + rastroLista + '</div>' +
       checkInHtml +
       '<div class="etapas-box">' + entradasHtml + '</div>';
+    renderMapaMonitor(c, lojaNome);
   }
 
   function abrirMonitor(id){
@@ -429,8 +595,15 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
 
   function fecharMonitor(){
     monitorTicketId = null;
-    $("modalMonitor").classList.remove("open");
-    $("modalMonitor").setAttribute("aria-hidden", "true");
+    if ($("modalMonitor")) {
+      $("modalMonitor").classList.remove("open");
+      $("modalMonitor").setAttribute("aria-hidden", "true");
+    }
+    if (mapaInstancia) {
+      try { mapaInstancia.remove(); } catch(e){}
+      mapaInstancia = null;
+      mapaCamadas = null;
+    }
   }
 
   function render(){
@@ -523,13 +696,11 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
       var acoesHtml = "";
       if (travado) {
         acoesHtml =
-          '<div class="lock-note final">CONCLUÍDO — PONTO FINAL (' + totalEntradas + '/' + MAX_EVENTOS +
-          ' eventos • ciclo ' + c.ciclo + '/2). Alterações de volante e status bloqueadas permanentemente.</div>' +
+          '<div class="lock-note final">Concluído (' + totalEntradas + '/' + MAX_EVENTOS + ' • ciclo ' + c.ciclo + '/2) — clique em Monitorar para auditoria.</div>' +
           '<div class="actions">' + btnMonitor + '</div>';
       } else if (reaberturaDisponivel) {
         acoesHtml =
-          '<div class="lock-note">CONCLUÍDO — Elegível para 1 reabertura (máx. ' + MAX_EVENTOS + ' eventos). ' +
-          'Alterações de volante e status ficam bloqueadas até reabrir.</div>' +
+          '<div class="lock-note">Concluído — elegível para 1 reabertura (máx. ' + MAX_EVENTOS + ' eventos).</div>' +
           '<div class="actions"><button type="button" class="warn" data-reabrir="' + esc(c.id) + '">Reabrir chamado (2ª etapa)</button>' + btnMonitor + '</div>';
       } else {
         acoesHtml =
@@ -552,15 +723,9 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
         '</div>' +
         '<div class="meta">' +
           'Loja: ' + esc(lojaNome) +
-          ' • Base: ' + esc(baseNome) + '<br>' +
-          'Setor: ' + esc(c.setor || "PDV / Frente de Caixa") +
-          ' • Volante atual: ' + esc(c.volanteNome || "Sem volante") +
-          ' • Local atual: ' + esc(c.localAtual || "-") + '<br>' +
-          'Abertura: ' + esc(c.abertura || "-") +
-          ' • Eventos: ' + totalEntradas + '/' + MAX_EVENTOS + '<br>' +
-          'Obs.: ' + esc(c.obs || "-") +
+          ' • Volante: ' + esc(c.volanteNome || "Sem volante") +
+          ' • Eventos: ' + totalEntradas + '/' + MAX_EVENTOS +
         '</div>' +
-        '<div class="etapas-box"><strong>Responsáveis por etapa:</strong> ' + esc(resumoEtapasAtendimento(c)) + entradasHtml + '</div>' +
         acoesHtml +
       '</div>';
     }).join("");
