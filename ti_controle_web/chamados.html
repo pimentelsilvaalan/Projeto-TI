@@ -134,11 +134,40 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
   var canal = (typeof BroadcastChannel !== "undefined") ? new BroadcastChannel("ti_controle_sync_v4") : null;
 
   function $(id){ return document.getElementById(id); }
+  function extrairArray(raw){
+    if (Array.isArray(raw)) return raw;
+    if (raw && typeof raw === "object") {
+      if (Array.isArray(raw.chamados)) return raw.chamados;
+      if (Array.isArray(raw.items)) return raw.items;
+      if (Array.isArray(raw.data)) return raw.data;
+    }
+    return [];
+  }
   function ler(k){
-    try {
-      var raw = JSON.parse(localStorage.getItem(k) || "[]");
-      return Array.isArray(raw) ? raw : [];
-    } catch(e){ return []; }
+    var keys = [k];
+    if (k === CHAMADOS_KEY) {
+      keys = [CHAMADOS_KEY, "ti_controle_chamados_v3", "ti_controle_chamados_v2", "ti_controle_chamados_v1", "ti_controle_chamados", "chamados"];
+    } else if (k === TEC_KEY) {
+      keys = [TEC_KEY, "ti_controle_tecnicos_v3", "ti_controle_tecnicos", "tecnicos"];
+    } else if (k === BASES_KEY) {
+      keys = [BASES_KEY, "ti_controle_bases_v3", "ti_controle_bases", "bases"];
+    } else if (k === LOJAS_KEY) {
+      keys = [LOJAS_KEY, "ti_controle_lojas_v3", "ti_controle_lojas", "lojas"];
+    }
+    for (var i = 0; i < keys.length; i++) {
+      try {
+        var txt = localStorage.getItem(keys[i]);
+        if (!txt) continue;
+        var arr = extrairArray(JSON.parse(txt));
+        if (arr.length) {
+          if (keys[i] !== k) {
+            try { localStorage.setItem(k, JSON.stringify(arr)); } catch(e2){}
+          }
+          return arr;
+        }
+      } catch(e){}
+    }
+    return [];
   }
   function gravar(k, v){
     localStorage.setItem(k, JSON.stringify(v));
@@ -330,7 +359,9 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
 
   function renderMonitorModal(){
     if (!monitorTicketId) return;
-    var chamados = ler(CHAMADOS_KEY).map(normalizarChamado);
+    var chamados = ler(CHAMADOS_KEY).map(function(raw){
+      try { return normalizarChamado(raw); } catch(e){ return Object.assign({}, raw || {}, { entradas: [], etapas: [], eventosExibidos: 0, ciclo: 1, reaberturasUsadas: 0, rastroLocais: [] }); }
+    });
     var lojas = ler(LOJAS_KEY);
     var bases = ler(BASES_KEY);
     var c = chamados.find(function(x){ return String(x.id) === String(monitorTicketId); });
@@ -342,8 +373,8 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     var baseNome = (base && base.nome) || c.baseNome || "-";
     var rota = avaliarRotaLoja(c, lojaNome, baseNome);
 
-    $("monitorTitulo").textContent = "Monitorar Ticket #" + (c.ticket || c.id);
-    $("monitorSubtitulo").textContent = "Status: " + c.status + " • Ciclo " + c.ciclo + "/2 • Eventos " + c.eventosExibidos + "/" + MAX_EVENTOS;
+    if ($("monitorTitulo")) $("monitorTitulo").textContent = "Monitorar Ticket #" + (c.ticket || c.id);
+    if ($("monitorSubtitulo")) $("monitorSubtitulo").textContent = "Status: " + c.status + " • Ciclo " + c.ciclo + "/2 • Eventos " + c.eventosExibidos + "/" + MAX_EVENTOS;
 
     var rastroLista = c.rastroLocais.length
       ? c.rastroLocais.map(function(r){
@@ -375,7 +406,7 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
         '</div>'
       : '<div class="lock-note final">Chamado concluído — auditoria final: confira abaixo por onde o colaborador passou e todo o histórico.</div>';
 
-    $("monitorConteudo").innerHTML =
+    if ($("monitorConteudo")) $("monitorConteudo").innerHTML =
       '<div class="kpi-grid">' +
         '<div class="kpi"><small>Loja de destino</small><strong>' + esc(lojaNome) + '</strong></div>' +
         '<div class="kpi"><small>Base vinculada</small><strong>' + esc(baseNome) + '</strong></div>' +
@@ -423,11 +454,21 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     });
 
     if (!filtrados.length) {
-      $("listaChamados").innerHTML = "<p style='color:#64748b'>Nenhum chamado encontrado.</p>";
+      var diag = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var lk = localStorage.key(i);
+        if (lk && lk.indexOf("chamado") !== -1 || (lk && lk.indexOf("ti_controle") !== -1)) {
+          diag.push(lk);
+        }
+      }
+      if ($("listaChamados")) $("listaChamados").innerHTML =
+        "<div class='lock-note final' style='margin-top:0'>Nenhum chamado encontrado em <code>" + esc(CHAMADOS_KEY) +
+        "</code>. Chaves detectadas no navegador: " + esc(diag.join(", ") || "nenhuma") +
+        ". <button type='button' class='outline' id='btnRestaurarDemo' style='margin-left:8px'>Carregar exemplos de teste</button></div>";
       return;
     }
 
-    $("listaChamados").innerHTML = filtrados.map(function(c){
+    if ($("listaChamados")) $("listaChamados").innerHTML = filtrados.map(function(c){
       var loja = lojas.find(function(l){ return String(l.id) === String(c.lojaId); });
       var base = bases.find(function(b){ return String(b.id) === String(c.baseId || (loja && loja.baseId)); });
       var lojaNome = (loja && loja.nome) || c.lojaNome || "-";
@@ -552,15 +593,19 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     a.click();
   }
 
-  $("filtroStatus").addEventListener("change", render);
-  $("busca").addEventListener("input", render);
-  $("btnExportarCsv").addEventListener("click", exportarCsv);
-  $("btnFecharMonitor").addEventListener("click", fecharMonitor);
-  $("modalMonitor").addEventListener("click", function(e){
-    if (e.target === $("modalMonitor")) fecharMonitor();
+  function on(id, ev, fn){
+    var el = $(id);
+    if (el) el.addEventListener(ev, fn);
+  }
+  on("filtroStatus", "change", render);
+  on("busca", "input", render);
+  on("btnExportarCsv", "click", exportarCsv);
+  on("btnFecharMonitor", "click", fecharMonitor);
+  on("modalMonitor", "click", function(e){
+    if (e.target && e.target.id === "modalMonitor") fecharMonitor();
   });
 
-  $("modalConteudo").addEventListener("click", function(e){
+  on("modalConteudo", "click", function(e){
     if (e.target.id !== "btnRegistrarCheckin" || !monitorTicketId) return;
     var input = $("simLocal");
     var local = input ? input.value.trim() : "";
@@ -578,7 +623,7 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     render();
   });
 
-  $("listaChamados").addEventListener("change", function(e){
+  on("listaChamados", "change", function(e){
     var volanteId = e.target.getAttribute("data-volante");
     var statusId = e.target.getAttribute("data-status");
     var id = volanteId || statusId;
@@ -591,8 +636,8 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     var c = chamados[idx];
 
     if (c.status === "concluido") {
-      $("msgTopo").textContent = "Chamado concluído não permite alteração de volante ou status.";
-      $("msgTopo").className = "msg err";
+      if ($("msgTopo")) $("msgTopo").textContent = "Chamado concluído não permite alteração de volante ou status.";
+      if ($("msgTopo")) $("msgTopo").className = "msg err";
       render();
       return;
     }
@@ -635,12 +680,57 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     chamados[idx] = normalizarChamado(c);
     gravar(CHAMADOS_KEY, chamados);
     gravar(TEC_KEY, tecs);
-    $("msgTopo").textContent = "Chamado #" + (c.ticket || c.id) + " atualizado (" + c.eventosExibidos + "/" + MAX_EVENTOS + " eventos).";
-    $("msgTopo").className = "msg";
+    if ($("msgTopo")) $("msgTopo").textContent = "Chamado #" + (c.ticket || c.id) + " atualizado (" + c.eventosExibidos + "/" + MAX_EVENTOS + " eventos).";
+    if ($("msgTopo")) $("msgTopo").className = "msg";
     render();
   });
 
-  $("listaChamados").addEventListener("click", function(e){
+  on("listaChamados", "click", function(e){
+    if (e.target && e.target.id === "btnRestaurarDemo") {
+      var exemplos = [
+        {
+          id: "1650161565016516",
+          ticket: "1650161565016516",
+          lojaNome: "Loja Copacabana 201",
+          baseNome: "-",
+          setor: "PDV / Frente de Caixa",
+          volanteNome: "Wesley",
+          status: "concluido",
+          ciclo: 2,
+          reaberturasUsadas: 1,
+          encerradoDefinitivo: true,
+          atendimentoEtapa1: "Wesley",
+          atendimentoEtapa2: "Wesley",
+          localAtual: "Loja Copacabana 201",
+          abertura: "28/12/2026, 19:50:10",
+          obs: "Registro restaurado",
+          entradas: []
+        },
+        {
+          id: "6510651684602121",
+          ticket: "6510651684602121",
+          lojaNome: "Loja Copacabana 201",
+          baseNome: "-",
+          setor: "Outro",
+          volanteNome: "Vitoria",
+          status: "concluido",
+          ciclo: 2,
+          reaberturasUsadas: 1,
+          encerradoDefinitivo: true,
+          atendimentoEtapa1: "Wesley",
+          atendimentoEtapa2: "Vitoria",
+          localAtual: "Loja Copacabana 201",
+          abertura: "28/12/2026, 19:50:27",
+          obs: "Registro restaurado",
+          entradas: []
+        }
+      ];
+      gravar(CHAMADOS_KEY, exemplos);
+      if ($("msgTopo")) $("msgTopo").textContent = "Exemplos restaurados em " + CHAMADOS_KEY + ".";
+      if ($("msgTopo")) $("msgTopo").className = "msg";
+      render();
+      return;
+    }
     var monId = e.target.getAttribute("data-monitor");
     if (monId) {
       abrirMonitor(monId);
@@ -655,8 +745,8 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     var c = chamados[idx];
 
     if (!podeReabrir(c)) {
-      $("msgTopo").textContent = "Este chamado já atingiu o limite de reabertura ou de 12 eventos e está travado.";
-      $("msgTopo").className = "msg err";
+      if ($("msgTopo")) $("msgTopo").textContent = "Este chamado já atingiu o limite de reabertura ou de 12 eventos e está travado.";
+      if ($("msgTopo")) $("msgTopo").className = "msg err";
       render();
       return;
     }
@@ -670,8 +760,8 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
 
     chamados[idx] = normalizarChamado(c);
     gravar(CHAMADOS_KEY, chamados);
-    $("msgTopo").textContent = "Chamado #" + (c.ticket || c.id) + " reaberto para a 2ª etapa.";
-    $("msgTopo").className = "msg";
+    if ($("msgTopo")) $("msgTopo").textContent = "Chamado #" + (c.ticket || c.id) + " reaberto para a 2ª etapa.";
+    if ($("msgTopo")) $("msgTopo").className = "msg";
     render();
   });
 
