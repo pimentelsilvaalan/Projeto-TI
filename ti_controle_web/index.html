@@ -346,23 +346,29 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     });
   });
 
-  $("btnSimularCiclo1").addEventListener("click", function(){
-    capturarGps(function(gps){
-      etapas = [];
-      for (var i = 0; i < 6; i++) addEtapa(i, gps);
-      $("msg").textContent = "Ciclo 1 (1–6) preenchido com GPS.";
-    });
-  });
-
-  $("btnSimularCiclo2").addEventListener("click", function(){
-    capturarGps(function(gps){
-      if (etapas.length < 6){
+  var btnSim1 = $("btnSimularCiclo1");
+  if (btnSim1) {
+    btnSim1.addEventListener("click", function(){
+      capturarGps(function(gps){
+        etapas = [];
         for (var i = 0; i < 6; i++) addEtapa(i, gps);
-      }
-      for (var j = 6; j < 12; j++) addEtapa(j, gps);
-      $("msg").textContent = "Ciclo 2 (7–12) preenchido com GPS.";
+        $("msg").textContent = "Ciclo 1 (1–6) preenchido com GPS.";
+      });
     });
-  });
+  }
+
+  var btnSim2 = $("btnSimularCiclo2");
+  if (btnSim2) {
+    btnSim2.addEventListener("click", function(){
+      capturarGps(function(gps){
+        if (etapas.length < 6){
+          for (var i = 0; i < 6; i++) addEtapa(i, gps);
+        }
+        for (var j = 6; j < 12; j++) addEtapa(j, gps);
+        $("msg").textContent = "Ciclo 2 (7–12) preenchido com GPS.";
+      });
+    });
+  }
 
   // Assinatura
   var sig = $("sigCanvas"), ctx = sig.getContext("2d"), desenhando = false;
