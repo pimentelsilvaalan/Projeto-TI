@@ -146,12 +146,20 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
   var mapaCamadas = null;
 
   var COORD_CONHECIDAS = {
+    "vila maria": [-23.5245, -46.5786],
+    "atacadao vila maria": [-23.5245, -46.5786],
+    "atacadão vila maria": [-23.5245, -46.5786],
+    "vila guilherme": [-23.5159, -46.6097],
+    "atacadao vila guilherme": [-23.5159, -46.6097],
+    "atacadão vila guilherme": [-23.5159, -46.6097],
     "copacabana": [-22.9711, -43.1822],
     "paulista": [-23.5614, -46.6559],
-    "vila maria": [-23.5142, -46.5917],
-    "vila guilherme": [-23.5159, -46.6097],
     "santana": [-23.5025, -46.6248],
     "tucuruvi": [-23.4806, -46.6033],
+    "parque novo mundo": [-23.5175, -46.5665],
+    "penha": [-23.5335, -46.5425],
+    "tatuape": [-23.5403, -46.5762],
+    "tatuapé": [-23.5403, -46.5762],
     "sao paulo": [-23.5505, -46.6333],
     "são paulo": [-23.5505, -46.6333],
     "matriz": [-23.5489, -46.6388],
@@ -195,13 +203,21 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     if (cadastrado) {
       return { lat: cadastrado[0], lng: cadastrado[1], aproximado: false };
     }
-    var txt = String(local || "").toLowerCase();
-    var chaves = Object.keys(COORD_CONHECIDAS);
+    var txt = String(local || "").toLowerCase().trim();
+    if (txt) {
+      try {
+        var geoCache = JSON.parse(localStorage.getItem("ti_controle_geocode_cache_v4") || "{}");
+        if (geoCache[txt] && typeof geoCache[txt].lat === "number" && typeof geoCache[txt].lng === "number") {
+          return { lat: geoCache[txt].lat, lng: geoCache[txt].lng, aproximado: false };
+        }
+      } catch(e){}
+    }
+    var chaves = Object.keys(COORD_CONHECIDAS).sort(function(a, b){ return b.length - a.length; });
     for (var i = 0; i < chaves.length; i++) {
       if (txt.indexOf(chaves[i]) !== -1) {
         var base = COORD_CONHECIDAS[chaves[i]];
-        var jLat = aplicarJitter ? ((i % 2 === 0 ? 1 : -1) * 0.0003) : 0;
-        var jLng = aplicarJitter ? 0.0003 : 0;
+        var jLat = aplicarJitter ? ((i % 2 === 0 ? 1 : -1) * 0.00025) : 0;
+        var jLng = aplicarJitter ? 0.00025 : 0;
         return { lat: base[0] + jLat, lng: base[1] + jLng, aproximado: true };
       }
     }
@@ -336,10 +352,83 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
       }
     }
 
+    if (destCoord.aproximado && lojaNome && lojaNome !== "-" && typeof fetch === "function") {
+      var qKey = String(lojaNome).toLowerCase().trim();
+      var geoCache = {};
+      try { geoCache = JSON.parse(localStorage.getItem("ti_controle_geocode_cache_v4") || "{}"); } catch(e){}
+      if (!geoCache[qKey]) {
+        fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=" + encodeURIComponent(lojaNome + " Sao Paulo"))
+          .then(function(r){ return r.ok ? r.json() : []; })
+          .then(function(arr){
+            if (arr && arr[0] && arr[0].lat && arr[0].lon) {
+              geoCache[qKey] = { lat: Number(arr[0].lat), lng: Number(arr[0].lon) };
+              try { localStorage.setItem("ti_controle_geocode_cache_v4", JSON.stringify(geoCache)); } catch(e){}
+              if (monitorTicketId === String(c.id)) {
+                mapaTicketAtual = null;
+                renderMonitorModal();
+              }
+            }
+          })
+          .catch(function(){});
+      }
+    }
+
     setTimeout(function(){
       if (mapaInstancia) mapaInstancia.invalidateSize();
     }, 120);
   }
+  function normalizarLojaCh(s){
+    return String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+  }
+
+  function obterLojasDoTecnicoCh(tec, lojas){
+    if (!tec) return { ids: [], nomes: [] };
+    var ids = [], nomes = [];
+    function addId(v){ if (v !== undefined && v !== null && String(v).trim() !== "") ids.push(String(v).trim()); }
+    function addNome(v){ var n = normalizarLojaCh(v); if (n) nomes.push(n); }
+
+    if (Array.isArray(tec.lojasIds)) tec.lojasIds.forEach(addId);
+    if (Array.isArray(tec.lojaIds)) tec.lojaIds.forEach(addId);
+    if (Array.isArray(tec.lojas)) {
+      tec.lojas.forEach(function(item){
+        if (typeof item === "string" || typeof item === "number") { addId(item); addNome(item); }
+        else if (item && typeof item === "object") { addId(item.id || item.lojaId); addNome(item.nome || item.lojaNome); }
+      });
+    }
+    addId(tec.lojaId);
+    addNome(tec.lojaNome || tec.loja);
+
+    if (Array.isArray(tec.basesIds)) {
+      tec.basesIds.forEach(function(bId){
+        (lojas || []).forEach(function(l){ if (String(l.baseId) === String(bId)) addId(l.id); });
+      });
+    }
+    if (tec.baseId) {
+      (lojas || []).forEach(function(l){ if (String(l.baseId) === String(tec.baseId)) addId(l.id); });
+    }
+
+    (lojas || []).forEach(function(l){
+      var lid = String(l.id || ""), lname = normalizarLojaCh(l.nome);
+      if (ids.indexOf(lid) !== -1 && lname) nomes.push(lname);
+      if (nomes.indexOf(lname) !== -1 && lid) ids.push(lid);
+    });
+    return { ids: ids, nomes: nomes };
+  }
+
+  function tecnicoPodeAtenderChamadoCh(tec, chamado, lojas){
+    if (!tec || !chamado) return false;
+    var eleg = obterLojasDoTecnicoCh(tec, lojas);
+    if (!eleg.ids.length && !eleg.nomes.length) return false;
+    var cLojaId = String(chamado.lojaId || "").trim();
+    var lojaObj = (lojas || []).find(function(l){ return String(l.id) === cLojaId; });
+    var cLojaNome = normalizarLojaCh((lojaObj && lojaObj.nome) || chamado.lojaNome || chamado.loja || "");
+    if (cLojaId && eleg.ids.indexOf(cLojaId) !== -1) return true;
+    if (cLojaNome && eleg.nomes.some(function(n){
+      return n === cLojaNome || n.indexOf(cLojaNome) !== -1 || cLojaNome.indexOf(n) !== -1;
+    })) return true;
+    return false;
+  }
+
   var canal = (typeof BroadcastChannel !== "undefined") ? new BroadcastChannel("ti_controle_sync_v4") : null;
 
   function $(id){ return document.getElementById(id); }
@@ -753,13 +842,17 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
         }
       });
 
-      var opcoesVolante = '<option value="">Sem volante atribuído</option>' + tecs.map(function(t){
+      var opcoesVolante = '<option value="">Sem volante atribuído</option>' + tecs.filter(function(t){
+        return tecnicoPodeAtenderChamadoCh(t, c, lojas) || String(t.id) === String(c.volanteId);
+      }).map(function(t){
         var pres = t.presenca || "online";
         var ocupadoTicket = ocupadosMap[String(t.id)];
-        var bloqueado = pres === "folga" || pres === "inativo" || Boolean(ocupadoTicket);
+        var elegivelLoja = tecnicoPodeAtenderChamadoCh(t, c, lojas);
+        var bloqueado = pres === "folga" || pres === "inativo" || Boolean(ocupadoTicket) || !elegivelLoja;
         var sufixo = pres === "folga" ? " [FOLGA - BLOQUEADO]" :
                      pres === "inativo" ? " [INATIVO]" :
-                     ocupadoTicket ? " [OCUPADO: #" + ocupadoTicket + "]" : "";
+                     ocupadoTicket ? " [OCUPADO: #" + ocupadoTicket + "]" :
+                     !elegivelLoja ? " [LOJA INCOMPATÍVEL]" : "";
         return '<option value="' + esc(t.id) + '"' +
           (String(t.id) === String(c.volanteId) ? ' selected' : '') +
           (bloqueado ? ' disabled' : '') + '>' +
@@ -903,7 +996,16 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
 
     if (volanteId) {
       var novoTecId = e.target.value;
+      var lojasAtuais = ler(LOJAS_KEY);
       var tec = tecs.find(function(t){ return String(t.id) === String(novoTecId); });
+      if (tec && !tecnicoPodeAtenderChamadoCh(tec, c, lojasAtuais)) {
+        if ($("msgTopo")) {
+          $("msgTopo").textContent = "Bloqueado: " + tec.nome + " não possui a loja deste chamado cadastrada.";
+          $("msgTopo").className = "msg err";
+        }
+        render();
+        return;
+      }
       liberarVolanteDeChamado(tecs, c.id);
       if (tec) {
         tec.chamadoAtivoId = c.id;
