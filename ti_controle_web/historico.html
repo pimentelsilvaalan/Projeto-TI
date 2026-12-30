@@ -228,38 +228,152 @@ button:disabled{opacity:.55;cursor:not-allowed}
     });
   }
 
+  var COORD_REF_HIST = {
+    "vila maria": [-23.5245, -46.5786],
+    "vila guilherme": [-23.5168, -46.6155],
+    "paulista": [-23.5614, -46.6559],
+    "copacabana": [-22.9711, -43.1822],
+    "santana": [-23.5025, -46.6248],
+    "tucuruvi": [-23.4806, -46.6033],
+    "parque novo mundo": [-23.5175, -46.5665],
+    "matriz": [-23.5489, -46.6388]
+  };
+
+  function coordRefChamado(c){
+    var txt = norm((c && c.lojaNome) || "") + " " + norm((c && c.baseNome) || "");
+    var chaves = Object.keys(COORD_REF_HIST).sort(function(a, b){ return b.length - a.length; });
+    for (var i = 0; i < chaves.length; i++){
+      if (txt.indexOf(chaves[i]) !== -1) return COORD_REF_HIST[chaves[i]];
+    }
+    return [-23.5505, -46.6333];
+  }
+
+  function coletarEventosChamado(c){
+    var fontes = [].concat(
+      Array.isArray(c && c.etapas) ? c.etapas : [],
+      Array.isArray(c && c.entradas) ? c.entradas : [],
+      Array.isArray(c && c.rastroLocais) ? c.rastroLocais : []
+    );
+    var vistos = {};
+    var saida = [];
+    fontes.forEach(function(ev, idx){
+      if (!ev || typeof ev !== "object") return;
+      var tp = norm(ev.tipo || ev.acao || "");
+      if (tp.indexOf("remocao_volante") !== -1 || tp.indexOf("atribuicao_volante") !== -1 || tp.indexOf("status_") === 0 || tp === "reabertura") return;
+      var num = Number(ev.numero || (idx + 1));
+      var chave = (isFinite(num) ? num : idx) + "|" + String(ev.dataHora || "") + "|" + String(ev.tipo || ev.nome || "");
+      if (vistos[chave]) return;
+      vistos[chave] = true;
+      var lat = Number(ev.lat);
+      var lng = Number(ev.lng);
+      saida.push({
+        numero: isFinite(num) && num > 0 ? num : (saida.length + 1),
+        nome: ev.nome || ev.tipo || ev.acao || ("Etapa " + (saida.length + 1)),
+        local: ev.local || c.lojaNome || "-",
+        volante: ev.volante || ev.volanteNome || c.volanteNome || "-",
+        dataHora: ev.dataHora || "",
+        origem: ev.origem || "gps",
+        lat: isFinite(lat) ? lat : null,
+        lng: isFinite(lng) ? lng : null
+      });
+    });
+    saida.sort(function(a, b){ return a.numero - b.numero; });
+    return saida.slice(0, 12);
+  }
+
+  function garantirResumoRotaEl(){
+    var el = $("resumoRotaHist");
+    if (!el) {
+      var mapaEl = $("mapaHist");
+      if (!mapaEl || !mapaEl.parentNode) return null;
+      el = document.createElement("div");
+      el.id = "resumoRotaHist";
+      el.style.cssText = "margin-top:10px;padding:10px 12px;border-radius:8px;background:#f8fafc;border:1px solid #cbd5e1;font-size:12.5px;color:#1e293b";
+      mapaEl.parentNode.insertBefore(el, mapaEl);
+    }
+    return el;
+  }
+
   function renderMapaHistorico(c){
     try {
+      var resumoEl = garantirResumoRotaEl();
       if (!window.L || !c) return;
       if (!mapaHist) {
-        mapaHist = L.map("mapaHist").setView([-23.5505, -46.6333], 12);
+        mapaHist = L.map("mapaHist").setView(coordRefChamado(c), 13);
         L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(mapaHist);
         camadaHist = L.layerGroup().addTo(mapaHist);
       }
       camadaHist.clearLayers();
-      var pontos = [];
-      (c.etapas || []).forEach(function(e, i){
-        if (typeof e.lat === "number" && typeof e.lng === "number" && !isNaN(e.lat) && !isNaN(e.lng)) {
-          var ll = [e.lat, e.lng];
-          pontos.push(ll);
-          var cor = (i + 1) > 6 ? "#0f766e" : "#123b66";
-          L.marker(ll, {
-            icon: L.divIcon({
-              className: "pino-etapa",
-              html: '<div style="background:' + cor + ';color:#fff;border:2px solid #fff;border-radius:999px;width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:11px">' + (i + 1) + '</div>',
-              iconSize: [26, 26],
-              iconAnchor: [13, 13]
-            })
-          }).addTo(camadaHist);
+
+      var eventos = coletarEventosChamado(c);
+      var ref = coordRefChamado(c);
+      var grupos = {};
+      var ordem = [];
+      var rotaCoords = [];
+
+      eventos.forEach(function(ev){
+        var lat = (typeof ev.lat === "number" && isFinite(ev.lat)) ? ev.lat : ref[0];
+        var lng = (typeof ev.lng === "number" && isFinite(ev.lng)) ? ev.lng : ref[1];
+        var key = lat.toFixed(5) + "," + lng.toFixed(5);
+        if (!grupos[key]) {
+          grupos[key] = { lat: lat, lng: lng, itens: [] };
+          ordem.push(key);
         }
+        grupos[key].itens.push(ev);
+        rotaCoords.push([lat, lng]);
       });
-      if (pontos.length > 1) {
-        L.polyline(pontos, { color: "#123b66", weight: 3.5, dashArray: "6,6" }).addTo(camadaHist);
-        mapaHist.fitBounds(pontos, { padding: [28, 28] });
-      } else if (pontos.length === 1) {
-        mapaHist.setView(pontos[0], 15);
+
+      if (!rotaCoords.length) {
+        rotaCoords.push(ref);
       }
-      setTimeout(function(){ if (mapaHist) mapaHist.invalidateSize(); }, 150);
+
+      ordem.forEach(function(key){
+        var g = grupos[key];
+        var nums = g.itens.map(function(x){ return x.numero; });
+        var cor = nums.some(function(n){ return n > 6; }) ? "#0f766e" : "#123b66";
+        var label = nums.length === 1 ? String(nums[0]) : (nums[0] + "–" + nums[nums.length - 1] + " (" + nums.length + ")");
+        var popupHtml =
+          "<strong>Local: " + esc(c.lojaNome || "Atendimento") + "</strong><br>" +
+          "<span style='font-size:11px;color:#475569'>" + g.lat.toFixed(5) + ", " + g.lng.toFixed(5) + "</span>" +
+          g.itens.map(function(it){
+            return "<div style='margin-top:5px;border-top:1px solid #e2e8f0;padding-top:4px'>" +
+              "<strong>" + esc(it.nome) + "</strong><br>" +
+              "<span style='font-size:11px;color:#334155'>" + esc(it.local) + " • " + esc(it.volante) + "</span><br>" +
+              "<span style='font-size:11px;color:#64748b'>" + esc(it.dataHora || "-") + " (" + esc(it.origem) + ")</span>" +
+            "</div>";
+          }).join("");
+
+        L.marker([g.lat, g.lng], {
+          icon: L.divIcon({
+            className: "pino-etapa",
+            html: '<div style="min-width:26px;height:26px;padding:0 7px;border-radius:999px;background:' + cor + ';color:#fff;border:2px solid #fff;display:inline-flex;align-items:center;justify-content:center;font-weight:bold;font-size:11px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.3)">' + esc(label) + '</div>',
+            iconSize: [null, 26],
+            iconAnchor: [13, 13]
+          })
+        }).addTo(camadaHist).bindPopup(popupHtml);
+      });
+
+      if (rotaCoords.length > 1) {
+        L.polyline(rotaCoords, { color: "#0f766e", weight: 3.5, dashArray: "6,6" }).addTo(camadaHist);
+        mapaHist.fitBounds(L.latLngBounds(rotaCoords).pad(0.25), { maxZoom: 17 });
+      } else {
+        mapaHist.setView(rotaCoords[0], 16);
+      }
+
+      if (resumoEl) {
+        if (!eventos.length) {
+          resumoEl.innerHTML = "<strong>Percurso:</strong> Sem etapas registradas para este chamado (exibindo referência de " + esc(c.lojaNome || c.baseNome || "local") + ").";
+        } else {
+          var primeiro = eventos[0];
+          var ultimo = eventos[eventos.length - 1];
+          resumoEl.innerHTML =
+            "<strong>Percurso (Evento " + primeiro.numero + " → Evento " + ultimo.numero + "):</strong> " +
+            eventos.map(function(ev){ return "#" + ev.numero + " " + esc(ev.nome); }).join(" → ") +
+            "<br><span style='color:#475569'>Clique em um pino numerado no mapa para ver endereço/local, responsável e horário de cada etapa.</span>";
+        }
+      }
+
+      setTimeout(function(){ if (mapaHist) mapaHist.invalidateSize(); }, 180);
     } catch(e){}
   }
 
