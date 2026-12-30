@@ -70,6 +70,11 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
 .map-box{border:1px solid #cbd5e1;border-radius:10px;padding:12px;background:#f8fafc}
 .map-canvas{width:100%;height:300px;border-radius:8px;overflow:hidden;border:1px solid #cbd5e1;background:#e2e8f0}
 .map-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:#334155}
+.metrics-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;margin-bottom:10px}
+.metric-card{border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;background:#fff}
+.metric-card small{display:block;font-size:10.5px;color:#64748b;text-transform:uppercase;font-weight:bold}
+.metric-card strong{display:block;font-size:14px;color:#0f766e;margin-top:3px}
+.metric-card span{display:block;font-size:11px;color:#64748b;margin-top:2px}
 .map-legend span{display:inline-flex;align-items:center;gap:6px}
 .dot-c1{width:10px;height:10px;border-radius:50%;background:#123b66;display:inline-block}
 .dot-c2{width:10px;height:10px;border-radius:50%;background:#0f766e;display:inline-block}
@@ -258,6 +263,139 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     return pontos;
   }
 
+
+  function parseDataHoraBR(s){
+    if (!s) return null;
+    if (s instanceof Date) return isNaN(s.getTime()) ? null : s;
+    var txt = String(s).trim();
+    var m = txt.match(/^(\d{2})\/(\d{2})\/(\d{4}),?\s*(\d{2}):(\d{2})(?::(\d{2}))?$/);
+    if (m) {
+      var d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]), Number(m[4]), Number(m[5]), Number(m[6] || 0));
+      return isNaN(d.getTime()) ? null : d;
+    }
+    var d2 = new Date(txt);
+    return isNaN(d2.getTime()) ? null : d2;
+  }
+
+  function haversineKm(a, b){
+    var R = 6371;
+    var toRad = function(x){ return x * Math.PI / 180; };
+    var dLat = toRad(b[0] - a[0]);
+    var dLng = toRad(b[1] - a[1]);
+    var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(a[0])) * Math.cos(toRad(b[0])) *
+      Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+
+  function formatDuracao(ms){
+    if (ms == null || !isFinite(ms) || ms < 0) return "-";
+    var totalMin = Math.round(ms / 60000);
+    if (totalMin < 1) {
+      var seg = Math.max(0, Math.round(ms / 1000));
+      return seg + " seg";
+    }
+    var h = Math.floor(totalMin / 60);
+    var min = totalMin % 60;
+    return h > 0 ? (h + "h " + min + "min") : (min + " min");
+  }
+
+  function calcularMetricasChamado(c, pontos){
+    var evs = (c.entradas || []).slice().sort(function(a, b){ return (a.numero || 0) - (b.numero || 0); });
+    var inicioDt = evs.length ? parseDataHoraBR(evs[0].dataHora) : parseDataHoraBR(c.abertura || c.aberturaEm);
+    var fimDt = (c.status === "concluido")
+      ? (parseDataHoraBR(c.encerradoEm || (c.fechamento && c.fechamento.dataHora)) || (evs.length ? parseDataHoraBR(evs[evs.length - 1].dataHora) : null))
+      : (evs.length ? parseDataHoraBR(evs[evs.length - 1].dataHora) : new Date());
+
+    function acharEvento(termos){
+      return evs.find(function(e){
+        var t = String(e.tipo || e.detalhe || "").toLowerCase();
+        return termos.some(function(k){ return t.indexOf(k) !== -1; });
+      });
+    }
+
+    var ini1 = acharEvento(["inicio_atendimento", "início do atendimento", "3. in"]);
+    var fim1 = acharEvento(["fim_atendimento", "final do atendimento", "4. fin"]);
+    var ini2 = acharEvento(["inicio_atendimento_2", "9. in"]);
+    var fim2 = acharEvento(["fim_atendimento_2", "10. fin"]);
+
+    var msAtendimento = 0;
+    if (ini1 && fim1) {
+      var d1 = parseDataHoraBR(fim1.dataHora) - parseDataHoraBR(ini1.dataHora);
+      if (isFinite(d1) && d1 > 0) msAtendimento += d1;
+    }
+    if (ini2 && fim2) {
+      var d2 = parseDataHoraBR(fim2.dataHora) - parseDataHoraBR(ini2.dataHora);
+      if (isFinite(d2) && d2 > 0) msAtendimento += d2;
+    }
+
+    var distRetaKm = 0;
+    for (var i = 1; i < (pontos || []).length; i++) {
+      distRetaKm += haversineKm([pontos[i - 1].lat, pontos[i - 1].lng], [pontos[i].lat, pontos[i].lng]);
+    }
+
+    return {
+      tempoTotalChamado: (inicioDt && fimDt) ? formatDuracao(fimDt - inicioDt) : "-",
+      tempoAtendimento: msAtendimento > 0 ? formatDuracao(msAtendimento) : (c.status === "concluido" ? "Sem marcação 3→4" : "Em andamento"),
+      distRetaKm: distRetaKm
+    };
+  }
+
+  function atualizarMetricasUI(metricas){
+    if ($("metricTempoChamado")) $("metricTempoChamado").textContent = metricas.tempoTotalChamado || "-";
+    if ($("metricTempoAtend")) $("metricTempoAtend").textContent = metricas.tempoAtendimento || "-";
+    if ($("metricDistancia")) $("metricDistancia").textContent = metricas.distanciaTexto || "-";
+    if ($("metricFonteRota")) $("metricFonteRota").textContent = metricas.fonteTexto || "-";
+  }
+
+  function desenharRotaRuas(coordsLinha, metricasBase){
+    if (!mapaCamadas || coordsLinha.length < 2) return;
+    var chaveRota = coordsLinha.map(function(p){ return p[0].toFixed(5) + "," + p[1].toFixed(5); }).join(";");
+    var url = "https://router.project-osrm.org/route/v1/driving/" +
+      coordsLinha.map(function(p){ return p[1] + "," + p[0]; }).join(";") +
+      "?overview=full&geometries=geojson";
+
+    var aplicarFallback = function(){
+      L.polyline(coordsLinha, { color: "#0f766e", weight: 3.5, dashArray: "6,6" }).addTo(mapaCamadas);
+      var distEst = (metricasBase.distRetaKm * 1.28).toFixed(1);
+      atualizarMetricasUI({
+        tempoTotalChamado: metricasBase.tempoTotalChamado,
+        tempoAtendimento: metricasBase.tempoAtendimento,
+        distanciaTexto: "~" + distEst + " km (estimado)",
+        fonteTexto: "Linha reta: " + metricasBase.distRetaKm.toFixed(1) + " km"
+      });
+    };
+
+    if (typeof fetch !== "function") {
+      aplicarFallback();
+      return;
+    }
+
+    fetch(url)
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(data){
+        if (data && data.code === "Ok" && data.routes && data.routes[0] && data.routes[0].geometry) {
+          var rota = data.routes[0];
+          var latLngs = rota.geometry.coordinates.map(function(c){ return [c[1], c[0]]; });
+          L.polyline(latLngs, { color: "#0f766e", weight: 4.5, opacity: 0.92 }).addTo(mapaCamadas);
+          var kmRuas = (Number(rota.distance || 0) / 1000).toFixed(1);
+          var durRuas = formatDuracao(Number(rota.duration || 0) * 1000);
+          atualizarMetricasUI({
+            tempoTotalChamado: metricasBase.tempoTotalChamado,
+            tempoAtendimento: metricasBase.tempoAtendimento,
+            distanciaTexto: kmRuas + " km (ruas)",
+            fonteTexto: "OSRM • Deslocamento estimado: " + durRuas
+          });
+          if (mapaInstancia && latLngs.length > 1) {
+            mapaInstancia.fitBounds(L.latLngBounds(latLngs).pad(0.2), { maxZoom: 16 });
+          }
+        } else {
+          aplicarFallback();
+        }
+      })
+      .catch(function(){ aplicarFallback(); });
+  }
+
   function renderMapaMonitor(c, lojaNome){
     var el = $("mapaMonitor");
     if (!el) return;
@@ -356,8 +494,22 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     L.marker([destCoord.lat, destCoord.lng], { icon: destIcon }).addTo(mapaCamadas)
       .bindPopup("<strong>Destino: " + esc(lojaNome) + "</strong><br>GPS: " + destCoord.lat.toFixed(5) + ", " + destCoord.lng.toFixed(5));
 
+    var metricasBase = calcularMetricasChamado(c, pontos);
+    atualizarMetricasUI({
+      tempoTotalChamado: metricasBase.tempoTotalChamado,
+      tempoAtendimento: metricasBase.tempoAtendimento,
+      distanciaTexto: "Calculando rota...",
+      fonteTexto: "Consultando ruas (OSRM)..."
+    });
     if (coordsLinha.length >= 2) {
-      L.polyline(coordsLinha, { color: "#0f766e", weight: 3, dashArray: "6,6" }).addTo(mapaCamadas);
+      desenharRotaRuas(coordsLinha, metricasBase);
+    } else {
+      atualizarMetricasUI({
+        tempoTotalChamado: metricasBase.tempoTotalChamado,
+        tempoAtendimento: metricasBase.tempoAtendimento,
+        distanciaTexto: "0,0 km",
+        fonteTexto: "Ponto único"
+      });
     }
     if (mapaTicketAtual !== String(c.id)) {
       mapaTicketAtual = String(c.id);
@@ -832,6 +984,12 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
       '<div class="etapas-box"><strong>Responsáveis por etapa:</strong> ' + esc(resumoEtapasAtendimento(c)) + '</div>' +
       '<div class="map-box">' +
         '<strong style="color:#123b66;display:block;margin-bottom:8px">Mapa de rota e marcações (1ª e 2ª etapa)</strong>' +
+        '<div class="metrics-grid">' +
+          '<div class="metric-card"><small>Tempo total do chamado</small><strong id="metricTempoChamado">-</strong><span>1º evento ao encerramento</span></div>' +
+          '<div class="metric-card"><small>Tempo total de atendimento</small><strong id="metricTempoAtend">-</strong><span>Início ao final (ciclos 1 e 2)</span></div>' +
+          '<div class="metric-card"><small>Distância percorrida total</small><strong id="metricDistancia">-</strong><span>Trajeto por ruas</span></div>' +
+          '<div class="metric-card"><small>Origem do trajeto</small><strong id="metricFonteRota">-</strong><span>Roteamento / GPS</span></div>' +
+        '</div>' +
         '<div id="mapaMonitor" class="map-canvas"></div>' +
         '<div class="map-legend">' +
           '<span><i class="dot-c1"></i> Ciclo 1</span>' +
