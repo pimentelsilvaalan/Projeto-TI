@@ -401,6 +401,25 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
     return false;
   }
 
+  function normTexto(s){
+    return String(s || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function chamadoEhAtivoIndex(c){
+    if (!c) return false;
+    var st = normTexto(c.status);
+    var ativos = ["aberto", "despachado", "em_atendimento", "em atendimento", "aguardando", "reaberto", "pendente"];
+    if (ativos.indexOf(st) !== -1) return true;
+    var encerrados = ["concluido", "concluído", "solucionado", "encerrado", "finalizado"];
+    if (encerrados.indexOf(st) !== -1) return false;
+    return !c.encerradoDefinitivo;
+  }
+
   function selecionarChamadoAtivo(ticketDigitado, tecnicoOpt){
     var chamados = obterChamados();
     var lojas = obterLojas();
@@ -415,29 +434,33 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
       ch = chamados.find(function(c){ return String(c.ticket || c.id || "").replace(/\D+/g, "") === limpo; });
     }
     if (!ch && tec) {
-      var tecNome = String(tec.nome || "").toLowerCase().trim();
+      var tecNome = normTexto(tec.nome);
       var tecId = String(tec.id || "").trim();
-      var permitidas = Array.isArray(tec.lojasPermitidasIds) ? tec.lojasPermitidasIds.map(String) : [];
+      var permitidas = [];
+      if (Array.isArray(tec.lojasPermitidasIds)) permitidas = permitidas.concat(tec.lojasPermitidasIds.map(String));
+      if (Array.isArray(tec.lojasIds)) permitidas = permitidas.concat(tec.lojasIds.map(String));
+      if (Array.isArray(tec.lojaIds)) permitidas = permitidas.concat(tec.lojaIds.map(String));
 
       ch = chamados.find(function(c){
-        if (estaEncerradoDefinitivo(c, regs)) return false;
+        if (!chamadoEhAtivoIndex(c)) return false;
         var mesmoId = tecId && String(c.volanteId || "").trim() === tecId;
-        var mesmoNome = tecNome && String(c.volanteNome || "").toLowerCase().trim() === tecNome;
+        var mesmoNome = tecNome && normTexto(c.volanteNome) === tecNome;
         return mesmoId || mesmoNome;
       }) || null;
 
       if (!ch && permitidas.length) {
         ch = chamados.find(function(c){
-          if (estaEncerradoDefinitivo(c, regs)) return false;
+          if (!chamadoEhAtivoIndex(c)) return false;
           var lojaId = String(c.lojaId || "").trim();
           var naLoja = lojaId && permitidas.indexOf(lojaId) !== -1;
-          var semVolante = !String(c.volanteNome || "").trim() || String(c.volanteNome || "").toLowerCase().trim() === "sem volante";
+          var semVolante = !normTexto(c.volanteNome) || normTexto(c.volanteNome) === "sem volante";
           return naLoja && (semVolante || !c.manualSemVolante);
         }) || null;
       }
     }
     if (!ch && !limpo && !tec) {
-      ch = chamados.find(function(c){ return !estaEncerradoDefinitivo(c, regs) && String(c.status || "").toLowerCase() === "aberto"; }) || null;
+      ch = chamados.find(function(c){ return chamadoEhAtivoIndex(c) && normTexto(c.status) === "aberto"; }) ||
+           chamados.find(function(c){ return chamadoEhAtivoIndex(c); }) || null;
     }
 
     if (ch) {
@@ -468,8 +491,8 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
       var regMatch = regs.find(function(x){
         return String(x.ticket || "").replace(/\D+/g, "") === String(ch.ticket || ch.id || "").replace(/\D+/g, "");
       });
-      var stCh = String(ch.status || "").toLowerCase().trim();
-      var stEfetivo = (["aberto", "despachado", "em_atendimento", "em atendimento", "aguardando", "reaberto"].indexOf(stCh) !== -1)
+      var stCh = normTexto(ch.status);
+      var stEfetivo = (["aberto", "despachado", "em_atendimento", "em atendimento", "aguardando", "reaberto", "pendente"].indexOf(stCh) !== -1)
         ? ch.status
         : ((regMatch && regMatch.status) || ch.status || "aberto");
       var ciclo = Number(ch.ciclo || 1);
@@ -497,17 +520,13 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
   }
 
   function bloquearCamposChamado(){
-    var temChamado = Boolean(selecionarChamadoAtivo(($("ticketNum") && $("ticketNum").value) || ""));
-    var temTecAtivo = Boolean(tecnicoAtivoFiltro && tecnicoAtivoFiltro.nome);
-    ["ticketNum", "baseNome", "lojaNome"].forEach(function(id){
+    ["ticketNum", "tecnicoNome", "baseNome", "lojaNome"].forEach(function(id){
       var el = $(id);
       if (!el) return;
-      el.readOnly = temChamado && Boolean(el.value && el.value.trim());
+      el.readOnly = true;
+      el.setAttribute("readonly", "readonly");
+      el.setAttribute("aria-readonly", "true");
     });
-    if ($("tecnicoNome")) {
-      var valTec = ($("tecnicoNome").value || "").trim();
-      $("tecnicoNome").readOnly = Boolean(temTecAtivo || (temChamado && valTec));
-    }
   }
 
   function atualizarEstadoEncerramento(){
@@ -996,12 +1015,46 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
     });
   }
 
-  function init(){
-    popularAtalhoTecnicos();
-    selecionarChamadoAtivo("", null);
+  function sincronizarTela(){
+    var selId = localStorage.getItem(SEL_TEC_ID_KEY) || "";
+    var selNome = localStorage.getItem(SEL_TEC_NOME_KEY) || "";
+    var tecs = obterTecnicos();
+    var tec = null;
+    if (selId) {
+      tec = tecs.find(function(t){ return String(t.id || t.nome) === String(selId); }) || null;
+    }
+    if (!tec && selNome) {
+      tec = tecs.find(function(t){ return normTexto(t.nome) === normTexto(selNome); }) || null;
+    }
+    tecnicoAtivoFiltro = tec;
+    if ($("atalhoTec") && tec) {
+      $("atalhoTec").value = String(tec.id || tec.nome);
+      if ($("tecnicoNome")) $("tecnicoNome").value = tec.nome || "";
+    }
+    selecionarChamadoAtivo("", tec);
     bloquearCamposChamado();
     carregarOuCriarRegistro();
     renderEtapas(); renderResumoDeslocamentos(); renderMapa(); atualizarEstadoEncerramento();
+  }
+
+  function init(){
+    popularAtalhoTecnicos();
+    sincronizarTela();
+    window.addEventListener("storage", function(e){
+      if (!e || e.key === CHAMADOS_KEY || e.key === TEC_KEY || e.key === REG_KEY || e.key === SEL_TEC_ID_KEY) {
+        popularAtalhoTecnicos();
+        sincronizarTela();
+      }
+    });
+    if (canal) {
+      canal.onmessage = function(ev){
+        var k = ev && ev.data && ev.data.key;
+        if (!k || k === CHAMADOS_KEY || k === TEC_KEY || k === REG_KEY) {
+          popularAtalhoTecnicos();
+          sincronizarTela();
+        }
+      };
+    }
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
