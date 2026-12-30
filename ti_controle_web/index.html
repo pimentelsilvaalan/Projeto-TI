@@ -385,11 +385,18 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
     if (!c) return false;
     if (c.encerradoDefinitivo === true) return true;
     var st = String(c.status || "").toLowerCase().trim();
-    if (["concluido", "concluído", "solucionado", "pendente", "encerrado", "finalizado"].indexOf(st) !== -1) return true;
+    var estadosAtivos = ["aberto", "despachado", "em_atendimento", "em atendimento", "aguardando", "reaberto"];
+    var estadosEncerrados = ["concluido", "concluído", "solucionado", "pendente", "encerrado", "finalizado"];
+    if (estadosAtivos.indexOf(st) !== -1) return false;
+    if (estadosEncerrados.indexOf(st) !== -1) return true;
     var tk = String(c.ticket || c.id || "").replace(/\D+/g, "");
     if (tk && Array.isArray(regs)) {
       var r = regs.find(function(x){ return String(x.ticket || "").replace(/\D+/g, "") === tk; });
-      if (r && r.status && ["concluido", "concluído", "solucionado", "pendente", "encerrado", "finalizado"].indexOf(String(r.status).toLowerCase().trim()) !== -1) return true;
+      if (r && r.status) {
+        var rSt = String(r.status).toLowerCase().trim();
+        if (estadosAtivos.indexOf(rSt) !== -1) return false;
+        if (estadosEncerrados.indexOf(rSt) !== -1) return true;
+      }
     }
     return false;
   }
@@ -461,7 +468,10 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
       var regMatch = regs.find(function(x){
         return String(x.ticket || "").replace(/\D+/g, "") === String(ch.ticket || ch.id || "").replace(/\D+/g, "");
       });
-      var stEfetivo = (regMatch && regMatch.status) || ch.status || "aberto";
+      var stCh = String(ch.status || "").toLowerCase().trim();
+      var stEfetivo = (["aberto", "despachado", "em_atendimento", "em atendimento", "aguardando", "reaberto"].indexOf(stCh) !== -1)
+        ? ch.status
+        : ((regMatch && regMatch.status) || ch.status || "aberto");
       var ciclo = Number(ch.ciclo || 1);
       var evCount = (regMatch && Array.isArray(regMatch.eventos)) ? regMatch.eventos.length : (Array.isArray(ch.entradas) ? ch.entradas.length : 0);
       var origemVinculo = (!ch.volanteNome && tec) ? " • Vinculado por loja habilitada" : "";
