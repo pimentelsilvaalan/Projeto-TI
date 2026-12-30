@@ -200,13 +200,25 @@ button:disabled{opacity:.55;cursor:not-allowed}
       Array.isArray(c.entradas) ? c.entradas : [],
       Array.isArray(c.rastroLocais) ? c.rastroLocais : []
     );
-    return listas.some(function(ev){
+    if (listas.some(function(ev){
       if (!ev || typeof ev !== "object") return false;
       var evId = norm(ev.volanteId || ev.tecnicoId);
       if (evId && idsAlvo.indexOf(evId) !== -1) return true;
       var evNome = norm(ev.volante || ev.volanteNome || ev.tecnico);
       return !!(evNome && nomesAlvo.indexOf(evNome) !== -1);
-    });
+    })) return true;
+
+    // Fallback em ti_controle_registros_v3 pelo ticket
+    var tk = String((c && (c.ticket || c.id)) || "").replace(/\D+/g, "");
+    if (tk) {
+      var regs = lerArray("ti_controle_registros_v3");
+      var r = regs.find(function(x){ return x && String(x.ticket || "").replace(/\D+/g, "") === tk; });
+      if (r) {
+        var rVol = norm(r.volanteNome || r.tecnicoNome || r.tecnico);
+        if (rVol && nomesAlvo.indexOf(rVol) !== -1) return true;
+      }
+    }
+    return false;
   }
 
   function obterFiltrados(){
@@ -232,9 +244,16 @@ button:disabled{opacity:.55;cursor:not-allowed}
       ].join(" ").toLowerCase();
       return texto.indexOf(termo) !== -1;
     }).sort(function(a, b){
-      var da = (a.fechamento && a.fechamento.dataHora) || a.aberturaEm || "";
-      var db = (b.fechamento && b.fechamento.dataHora) || b.aberturaEm || "";
-      return String(db).localeCompare(String(da));
+      function ts(x){
+        var raw = (x && x.fechamento && x.fechamento.dataHora) || (x && x.encerradoEm) || (x && x.atualizadoEm) || (x && x.aberturaEm) || (x && x.abertura) || "";
+        if (!raw) return 0;
+        var s = String(raw).trim();
+        var m = s.match(/^(\d{2})\/(\d{2})\/(\d{4}),?\s*(\d{2}):(\d{2})(?::(\d{2}))?$/);
+        if (m) return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]), Number(m[4]), Number(m[5]), Number(m[6] || 0)).getTime() || 0;
+        var d = new Date(s);
+        return isNaN(d.getTime()) ? 0 : d.getTime();
+      }
+      return ts(b) - ts(a);
     });
   }
 
@@ -387,7 +406,6 @@ button:disabled{opacity:.55;cursor:not-allowed}
     } catch(e){}
   }
 
-
   function normalizarNomeArquivoHist(nome, fallback){
     var limpo = String(nome || fallback || "evidencia.jpg").replace(/[^a-zA-Z0-9._-]+/g, "_");
     return limpo || "evidencia.jpg";
@@ -473,7 +491,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
       mostrarErro("");
       var filtrados = obterFiltrados();
       var temBusca = !!norm($("busca").value);
-      var exibidos = temBusca ? filtrados : filtrados.slice(0, 10);
+      var exibidos = temBusca ? filtrados : filtrados.slice(0, 5);
 
       $("tituloLista").textContent = temBusca
         ? "Resultados (" + filtrados.length + ")"
@@ -564,8 +582,6 @@ button:disabled{opacity:.55;cursor:not-allowed}
     win.print();
   }
 
-
-
   var oldFiltrados = obterFiltrados;
   obterFiltrados = function(){
     var sessao = lerSessao() || {};
@@ -598,9 +614,16 @@ button:disabled{opacity:.55;cursor:not-allowed}
       ].join(" ").toLowerCase();
       return texto.indexOf(termo) !== -1;
     }).sort(function(a, b){
-      var da = (a.fechamento && a.fechamento.dataHora) || a.aberturaEm || "";
-      var db = (b.fechamento && b.fechamento.dataHora) || b.aberturaEm || "";
-      return String(db).localeCompare(String(da));
+      function ts(x){
+        var raw = (x && x.fechamento && x.fechamento.dataHora) || (x && x.encerradoEm) || (x && x.atualizadoEm) || (x && x.aberturaEm) || (x && x.abertura) || "";
+        if (!raw) return 0;
+        var s = String(raw).trim();
+        var m = s.match(/^(\d{2})\/(\d{2})\/(\d{4}),?\s*(\d{2}):(\d{2})(?::(\d{2}))?$/);
+        if (m) return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]), Number(m[4]), Number(m[5]), Number(m[6] || 0)).getTime() || 0;
+        var d = new Date(s);
+        return isNaN(d.getTime()) ? 0 : d.getTime();
+      }
+      return ts(b) - ts(a);
     });
   };
 
