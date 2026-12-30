@@ -889,6 +889,13 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
       }
     });
 
+    try {
+      if (tec) {
+        localStorage.setItem("ti_controle_volante_selecionado_id_v4", String(tec.id || ""));
+        localStorage.setItem("ti_controle_volante_selecionado_nome_v4", String(tec.nome || ""));
+      }
+    } catch(e){}
+
     if (tec) $("tecnicoNome").value = tec.nome || "";
     else if (!bloquearCampos) $("tecnicoNome").value = "";
 
@@ -1008,7 +1015,14 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
   }
 
   $("atalhoTec").addEventListener("change", function(){
-    carregarAtalhosEVincular(String(this.value || ""));
+    var idSel = String(this.value || "");
+    var tecs = lerJson("ti_controle_tecnicos_v4", []);
+    var tec = tecs.find(function(t){ return String(t.id) === idSel; }) || null;
+    try {
+      localStorage.setItem("ti_controle_volante_selecionado_id_v4", idSel);
+      localStorage.setItem("ti_controle_volante_selecionado_nome_v4", tec ? String(tec.nome || "") : "");
+    } catch(e){}
+    carregarAtalhosEVincular(idSel);
   });
 
   window.addEventListener("storage", function(e){
