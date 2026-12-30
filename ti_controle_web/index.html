@@ -446,6 +446,17 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
         if (tec && tec.nome) $("tecnicoNome").value = tec.nome;
         else if (ch.volanteNome) $("tecnicoNome").value = ch.volanteNome;
       }
+      if (tec && tec.nome && !ch.volanteNome) {
+        var todosChamados = obterChamados();
+        var cIdxBind = todosChamados.findIndex(function(x){ return String(x.id || x.ticket) === String(ch.id || ch.ticket); });
+        if (cIdxBind !== -1) {
+          todosChamados[cIdxBind].volanteId = tec.id || todosChamados[cIdxBind].volanteId || "";
+          todosChamados[cIdxBind].volanteNome = tec.nome;
+          if (!todosChamados[cIdxBind].baseId && base && base.id) todosChamados[cIdxBind].baseId = base.id;
+          if (!todosChamados[cIdxBind].baseNome && baseNome) todosChamados[cIdxBind].baseNome = baseNome;
+          gravarJson(CHAMADOS_KEY, todosChamados);
+        }
+      }
 
       var regMatch = regs.find(function(x){
         return String(x.ticket || "").replace(/\D+/g, "") === String(ch.ticket || ch.id || "").replace(/\D+/g, "");
@@ -477,12 +488,16 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
 
   function bloquearCamposChamado(){
     var temChamado = Boolean(selecionarChamadoAtivo(($("ticketNum") && $("ticketNum").value) || ""));
+    var temTecAtivo = Boolean(tecnicoAtivoFiltro && tecnicoAtivoFiltro.nome);
     ["ticketNum", "baseNome", "lojaNome"].forEach(function(id){
       var el = $(id);
       if (!el) return;
       el.readOnly = temChamado && Boolean(el.value && el.value.trim());
     });
-    if ($("tecnicoNome")) $("tecnicoNome").readOnly = false;
+    if ($("tecnicoNome")) {
+      var valTec = ($("tecnicoNome").value || "").trim();
+      $("tecnicoNome").readOnly = Boolean(temTecAtivo || (temChamado && valTec));
+    }
   }
 
   function atualizarEstadoEncerramento(){
@@ -913,20 +928,40 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
         var cTick = String(c.ticket || c.id || "");
         return cTick === ticket || (limpoTicket && cTick.replace(/\D+/g, "") === limpoTicket);
       });
+      var encerradoAgora = agoraBr();
+      var tecAtivoNome = (($("tecnicoNome") && $("tecnicoNome").value) || (tecnicoAtivoFiltro && tecnicoAtivoFiltro.nome) || localStorage.getItem(SEL_TEC_NOME_KEY) || "").trim();
+      var tecAtivoId = ((tecnicoAtivoFiltro && tecnicoAtivoFiltro.id) || localStorage.getItem(SEL_TEC_ID_KEY) || "").trim();
       if (idx !== -1) {
         chamados[idx].status = statusEncerramentoSelecionado;
-        chamados[idx].encerradoEm = agoraBr();
+        chamados[idx].encerradoEm = encerradoAgora;
         chamados[idx].obsCampo = obs;
         chamados[idx].assinaturaPng = assinaturaPng;
         chamados[idx].fotosEvidencia = evidenciasAtuais.slice();
+        if (!chamados[idx].volanteNome && tecAtivoNome) chamados[idx].volanteNome = tecAtivoNome;
+        if (!chamados[idx].volanteId && tecAtivoId) chamados[idx].volanteId = tecAtivoId;
+        chamados[idx].fechamento = {
+          situacao: statusEncerramentoSelecionado,
+          dataHora: encerradoAgora,
+          observacao: obs,
+          assinaturaDataUrl: assinaturaPng,
+          fotosEvidencia: evidenciasAtuais.slice()
+        };
         gravarJson(CHAMADOS_KEY, chamados);
       }
       if (registroAtual) {
         registroAtual.status = statusEncerramentoSelecionado;
-        registroAtual.encerradoEm = agoraBr();
+        registroAtual.encerradoEm = encerradoAgora;
         registroAtual.obsCampo = obs;
         registroAtual.assinaturaPng = assinaturaPng;
         registroAtual.fotosEvidencia = evidenciasAtuais.slice();
+        if (!registroAtual.tecnico && tecAtivoNome) registroAtual.tecnico = tecAtivoNome;
+        registroAtual.fechamento = {
+          situacao: statusEncerramentoSelecionado,
+          dataHora: encerradoAgora,
+          observacao: obs,
+          assinaturaDataUrl: assinaturaPng,
+          fotosEvidencia: evidenciasAtuais.slice()
+        };
       }
       salvarRegistroAtual();
 
