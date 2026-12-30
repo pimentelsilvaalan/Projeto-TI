@@ -438,8 +438,6 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
     var sel = $("atalhoTec");
     if (!sel) return;
     var tecs = obterTecnicos();
-    var salvoId = localStorage.getItem(SEL_TEC_ID_KEY) || "";
-    var salvoNome = localStorage.getItem(SEL_TEC_NOME_KEY) || "";
     var html = '<option value="">Selecionar volante...</option>';
 
     tecs.forEach(function(t){
@@ -451,24 +449,30 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
     });
     sel.innerHTML = html;
 
-    if (salvoId && sel.querySelector('option[value="' + salvoId.replace(/"/g, '"') + '"]')) {
-      sel.value = salvoId;
-    } else if (salvoNome) {
-      for (var i = 0; i < sel.options.length; i++) {
-        if (sel.options[i].textContent.indexOf(salvoNome) === 0) {
-          sel.selectedIndex = i;
-          break;
-        }
-      }
-    }
+    sel.value = "";
   }
 
   function selecionarChamadoAtivo(ticketDigitado){
     var chamados = obterChamados();
     var lojas = obterLojas();
     var bases = obterBases();
+    var regs = lerJson(REG_KEY, []);
+    if (!Array.isArray(regs)) regs = [];
     var limpo = String(ticketDigitado || "").replace(/\D+/g, "");
     var ch = null;
+
+    var statusesEncerrados = ["concluido", "concluído", "solucionado", "pendente", "encerrado", "finalizado"];
+    function estaEncerrado(c){
+      if (!c) return false;
+      var st = String(c.status || "").toLowerCase().trim();
+      if (st && statusesEncerrados.indexOf(st) !== -1) return true;
+      var tk = String(c.ticket || c.id || "").replace(/\D+/g, "");
+      if (tk) {
+        var r = regs.find(function(x){ return String(x.ticket || "").replace(/\D+/g, "") === tk; });
+        if (r && r.status && statusesEncerrados.indexOf(String(r.status).toLowerCase().trim()) !== -1) return true;
+      }
+      return false;
+    }
 
     if (limpo) {
       ch = chamados.find(function(c){
@@ -476,7 +480,12 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
       });
     }
     if (!ch) {
-      ch = chamados.find(function(c){ return c.status !== "concluido"; }) || chamados[0] || null;
+      var tecSel = ($("tecnicoNome") && $("tecnicoNome").value || "").trim().toLowerCase();
+      ch = chamados.find(function(c){
+        if (estaEncerrado(c)) return false;
+        if (tecSel && c.volanteNome && String(c.volanteNome).toLowerCase().trim() !== tecSel) return false;
+        return true;
+      }) || null;
     }
 
     if (ch) {
@@ -490,18 +499,28 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
       if (baseNome && !$("baseNome").value.trim()) $("baseNome").value = baseNome;
       if (ch.volanteNome && !$("tecnicoNome").value.trim()) $("tecnicoNome").value = ch.volanteNome;
 
+      var regMatch = regs.find(function(x){
+        return String(x.ticket || "").replace(/\D+/g, "") === String(ch.ticket || ch.id || "").replace(/\D+/g, "");
+      });
+      var stEfetivo = (regMatch && regMatch.status) || ch.status || "aberto";
       var ciclo = Number(ch.ciclo || 1);
-      var evCount = Array.isArray(ch.entradas) ? ch.entradas.length : 0;
+      var evCount = (regMatch && Array.isArray(regMatch.eventos)) ? regMatch.eventos.length : (Array.isArray(ch.entradas) ? ch.entradas.length : 0);
       setTextoSeguro(
         "bannerChamado",
         "Chamado vinculado: Ticket #" + (ch.ticket || ch.id) +
-        " • Status: " + (ch.status || "aberto") +
+        " • Status: " + stEfetivo +
         " • Ciclo " + ciclo + "/2 (" + evCount + "/" + MAX_ETAPAS + " etapas)" +
         " • Loja: " + (lojaNome || "-") +
         " • Base: " + (baseNome || "-")
       );
     } else {
-      setTextoSeguro("bannerChamado", "Nenhum chamado encontrado em " + CHAMADOS_KEY + ". Preencha os campos manualmente se necessário.");
+      if (!limpo) {
+        if ($("ticketNum")) $("ticketNum").value = "";
+        if ($("lojaNome")) $("lojaNome").value = "";
+        if ($("baseNome")) $("baseNome").value = "";
+        if ($("tecnicoNome")) $("tecnicoNome").value = "";
+      }
+      setTextoSeguro("bannerChamado", "Nenhum chamado aberto no momento. Selecione um volante ou informe um novo ticket.");
     }
     return ch;
   }
@@ -525,7 +544,13 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
   function atualizarEstadoEncerramento(){
     var evs = (registroAtual && registroAtual.eventos) || [];
     var chamado = selecionarChamadoAtivo(($("ticketNum") && $("ticketNum").value) || "");
-    var jaEncerrado = Boolean(chamado && (chamado.status === "concluido" || chamado.status === "solucionado" || chamado.status === "pendente"));
+    var statusesEncerrados = ["concluido", "concluído", "solucionado", "pendente", "encerrado", "finalizado"];
+    var stCh = chamado ? String(chamado.status || "").toLowerCase().trim() : "";
+    var stReg = (registroAtual && registroAtual.status) ? String(registroAtual.status).toLowerCase().trim() : "";
+    var jaEncerrado = Boolean(
+      (stCh && statusesEncerrados.indexOf(stCh) !== -1) ||
+      (stReg && statusesEncerrados.indexOf(stReg) !== -1)
+    );
     var atingiuLimite = evs.length >= MAX_ETAPAS || jaEncerrado;
 
     var btnReg = $("btnRegistrarEtapa");
@@ -548,7 +573,7 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
       btnEnc.disabled = jaEncerrado;
       btnEnc.style.opacity = jaEncerrado ? ".65" : "1";
       btnEnc.textContent = jaEncerrado
-        ? ("Chamado encerrado (" + String(chamado.status || "").toUpperCase() + ")")
+        ? ("Chamado encerrado (" + String((chamado && chamado.status) || (registroAtual && registroAtual.status) || "").toUpperCase() + ")")
         : "Encerrar chamado";
     }
   }
@@ -1011,9 +1036,26 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
       var tecs = obterTecnicos();
       var tec = tecs.find(function(t){ return String(t.id || t.nome) === String(val); });
       if (tec) {
+        $("tecnicoNome").readOnly = false;
         $("tecnicoNome").value = tec.nome || "";
         localStorage.setItem(SEL_TEC_ID_KEY, String(tec.id || tec.nome));
         localStorage.setItem(SEL_TEC_NOME_KEY, String(tec.nome || ""));
+        var chTec = obterChamados().find(function(c){
+          var st = String((c && c.status) || "").toLowerCase().trim();
+          var enc = ["concluido", "concluído", "solucionado", "pendente", "encerrado", "finalizado"].indexOf(st) !== -1;
+          return !enc && c.volanteNome && String(c.volanteNome).toLowerCase().trim() === String(tec.nome || "").toLowerCase().trim();
+        });
+        if (!chTec) {
+          if ($("ticketNum")) { $("ticketNum").readOnly = false; $("ticketNum").value = ""; }
+          if ($("lojaNome")) { $("lojaNome").readOnly = false; $("lojaNome").value = ""; }
+          if ($("baseNome")) { $("baseNome").readOnly = false; $("baseNome").value = ""; }
+          registroAtual = null;
+          carregarOuCriarRegistro();
+          renderEtapas();
+          renderResumoDeslocamentos();
+          renderMapa();
+          atualizarEstadoEncerramento();
+        }
       } else {
         localStorage.removeItem(SEL_TEC_ID_KEY);
         localStorage.removeItem(SEL_TEC_NOME_KEY);
@@ -1083,6 +1125,10 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
       selecionarChamadoAtivo(ticket);
       atualizarEstadoEncerramento();
       setTextoSeguro("msg", "Chamado #" + ticket + " encerrado como " + statusEncerramentoSelecionado.toUpperCase() + ".");
+      try {
+        localStorage.removeItem(SEL_TEC_ID_KEY);
+        localStorage.removeItem(SEL_TEC_NOME_KEY);
+      } catch(_){}
       setTimeout(function(){
         window.location.href = "./historico.html";
       }, 900);
