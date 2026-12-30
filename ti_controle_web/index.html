@@ -55,7 +55,6 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
 .desloc-card.uber{border-left-color:#0f172a}
 .desloc-card.proprio{border-left-color:#0f766e}
 
-/* Modal de deslocamento */
 #modalDeslocamento{position:fixed;inset:0;background:rgba(15,23,42,.62);display:none;align-items:center;justify-content:center;padding:16px;z-index:9999}
 #modalDeslocamento.open{display:flex}
 .md-box{background:#fff;border-radius:14px;max-width:540px;width:100%;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.3);max-height:92vh;overflow:auto}
@@ -143,12 +142,10 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
   </section>
 </div>
 
-<!-- Modal de locomoção Ida / Volta -->
 <div id="modalDeslocamento" aria-hidden="true">
   <div class="md-box" role="dialog" aria-modal="true" aria-labelledby="mdTitulo">
     <h3 class="md-title" id="mdTitulo">Meio de locomoção</h3>
     <p class="md-sub" id="mdSubtitulo">Trajeto</p>
-
     <label>Meio de locomoção</label>
     <div class="md-locked-note" id="mdLockedNote"></div>
     <div class="md-modes" id="mdModes">
@@ -156,12 +153,10 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
       <button type="button" class="md-mode-btn" data-modal="uber">Uber</button>
       <button type="button" class="md-mode-btn" data-modal="proprio">Veículo próprio</button>
     </div>
-
     <div class="md-field" id="mdCampoConducao">
       <label for="mdLinha">Linha / referência (opcional)</label>
       <input id="mdLinha" list="mdLinhasFrequentes" placeholder="Ex.: 875A-10 ou Metrô Linha 3">
       <datalist id="mdLinhasFrequentes"></datalist>
-
       <div class="md-transit-box">
         <div class="md-transit-row">
           <a id="mdGoogleTransitLink" href="#" target="_blank" rel="noopener noreferrer">Abrir rota de ônibus no Google Maps</a>
@@ -171,13 +166,11 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
         <div class="md-stops" id="mdListaPontos"></div>
       </div>
     </div>
-
     <div class="md-field" id="mdBlocoValor" style="display:none">
       <label for="mdValor">Valor gasto (R$)</label>
       <input id="mdValor" type="number" step="0.01" min="0" placeholder="0.00">
       <div class="md-hint" id="mdDicaValor"></div>
     </div>
-
     <div class="md-actions">
       <button type="button" class="outline" id="mdCancelar">Cancelar</button>
       <button type="button" class="primary" id="mdConfirmar">Confirmar</button>
@@ -201,17 +194,9 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
   var TAXA_PROPRIO_KM = 1.20;
 
   var ETAPAS_PADRAO = [
-    "Saída da base",
-    "Chegada na loja",
-    "Início do atendimento",
-    "Final do atendimento",
-    "Saída da loja",
-    "Chegada à base",
-    "Reabertura — saída da base",
-    "Reabertura — chegada na loja",
-    "Reabertura — início do atendimento",
-    "Reabertura — final do atendimento",
-    "Reabertura — saída da loja",
+    "Saída da base", "Chegada na loja", "Início do atendimento", "Final do atendimento",
+    "Saída da loja", "Chegada à base", "Reabertura — saída da base", "Reabertura — chegada na loja",
+    "Reabertura — início do atendimento", "Reabertura — final do atendimento", "Reabertura — saída da loja",
     "Reabertura — chegada à base"
   ];
 
@@ -222,6 +207,7 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
   var mapa = null;
   var camadaMapa = null;
   var statusEncerramentoSelecionado = "solucionado";
+  var tecnicoAtivoFiltro = null;
 
   function $(id){ return document.getElementById(id); }
   function esc(s){
@@ -229,10 +215,7 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
       return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m];
     });
   }
-  function setTextoSeguro(id, txt){
-    var el = $(id);
-    if (el) el.textContent = txt;
-  }
+  function setTextoSeguro(id, txt){ var el = $(id); if (el) el.textContent = txt; }
   function agoraBr(){ return new Date().toLocaleString("pt-BR"); }
   function lerJson(k, fallback){
     try {
@@ -240,9 +223,7 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
       if (!raw) return fallback;
       var parsed = JSON.parse(raw);
       return parsed != null ? parsed : fallback;
-    } catch(e){
-      return fallback;
-    }
+    } catch(e){ return fallback; }
   }
   function gravarJson(k, val){
     try {
@@ -251,11 +232,7 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
     } catch(e){}
   }
 
-  function corPorModal(modal){
-    if (modal === "conducao") return "#7c3aed";
-    if (modal === "uber") return "#0f172a";
-    return "#0f766e";
-  }
+  function corPorModal(modal){ return modal === "conducao" ? "#7c3aed" : (modal === "uber" ? "#0f172a" : "#0f766e"); }
   function labelPorModal(modal){
     if (modal === "conducao") return "Condução";
     if (modal === "uber") return "Uber";
@@ -267,171 +244,36 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
     var x = (p && typeof p === "object") ? p : {};
     var m = x.modal || null;
     return {
-      modal: m,
-      corRota: x.corRota || corPorModal(m),
-      linhaConducao: x.linhaConducao || "",
-      saidaEm: x.saidaEm || null,
-      chegadaEm: x.chegadaEm || null,
-      tempoEstimadoMin: (x.tempoEstimadoMin != null) ? Number(x.tempoEstimadoMin) : null,
-      tempoRealMin: (x.tempoRealMin != null) ? Number(x.tempoRealMin) : null,
-      distanciaKm: Number(x.distanciaKm || 0),
-      valorEstimado: Number(x.valorEstimado || 0),
-      valorGasto: Number(x.valorGasto || 0),
-      origemRota: x.origemRota || "OSRM"
+      modal: m, corRota: x.corRota || corPorModal(m), linhaConducao: x.linhaConducao || "",
+      saidaEm: x.saidaEm || null, chegadaEm: x.chegadaEm || null,
+      tempoEstimadoMin: x.tempoEstimadoMin != null ? Number(x.tempoEstimadoMin) : null,
+      tempoRealMin: x.tempoRealMin != null ? Number(x.tempoRealMin) : null,
+      distanciaKm: Number(x.distanciaKm || 0), valorEstimado: Number(x.valorEstimado || 0),
+      valorGasto: Number(x.valorGasto || 0), origemRota: x.origemRota || "OSRM"
     };
   }
-
   function normalizarRegistro(reg){
     var r = Object.assign({}, reg || {});
     r.eventos = Array.isArray(r.eventos) ? r.eventos.slice() : [];
     var d = (r.deslocamentos && typeof r.deslocamentos === "object") ? r.deslocamentos : {};
-    r.deslocamentos = {
-      ida: normalizarPerna(d.ida),
-      volta: normalizarPerna(d.volta)
-    };
+    r.deslocamentos = { ida: normalizarPerna(d.ida), volta: normalizarPerna(d.volta) };
     return r;
   }
 
-  function obterChamados(){
-    var arr = lerJson(CHAMADOS_KEY, []);
-    return Array.isArray(arr) ? arr : [];
-  }
-  function obterTecnicos(){
-    var arr = lerJson(TEC_KEY, []);
-    return Array.isArray(arr) ? arr : [];
-  }
-  function obterLojas(){
-    var arr = lerJson(LOJAS_KEY, []);
-    return Array.isArray(arr) ? arr : [];
-  }
-  function obterBases(){
-    var arr = lerJson(BASES_KEY, []);
-    return Array.isArray(arr) ? arr : [];
-  }
-
-  function chaveRotaFrequente(perna){
-    var base = (($("baseNome") && $("baseNome").value) || "Base").trim();
-    var loja = (($("lojaNome") && $("lojaNome").value) || "Loja").trim();
-    return (perna === "volta") ? (loja + " -> " + base) : (base + " -> " + loja);
-  }
-
-  function atualizarDatalistLinhas(perna){
-    var dl = $("mdLinhasFrequentes");
-    if (!dl) return;
-    var mapaFreq = lerJson(ROTAS_FREQ_KEY, {});
-    var chave = chaveRotaFrequente(perna);
-    var lista = [];
-    if (mapaFreq && typeof mapaFreq === "object") {
-      if (Array.isArray(mapaFreq[chave])) lista = lista.concat(mapaFreq[chave]);
-      Object.keys(mapaFreq).forEach(function(k){
-        if (Array.isArray(mapaFreq[k])) {
-          mapaFreq[k].forEach(function(item){
-            if (lista.indexOf(item) === -1) lista.push(item);
-          });
-        }
-      });
-    }
-    dl.innerHTML = lista.slice(0, 12).map(function(v){
-      return '<option value="' + esc(v) + '"></option>';
-    }).join("");
-  }
-
-  function salvarLinhaFrequente(perna, linha){
-    var limpo = String(linha || "").trim();
-    if (!limpo) return;
-    var mapaFreq = lerJson(ROTAS_FREQ_KEY, {});
-    if (!mapaFreq || typeof mapaFreq !== "object") mapaFreq = {};
-    var chave = chaveRotaFrequente(perna);
-    var arr = Array.isArray(mapaFreq[chave]) ? mapaFreq[chave].slice() : [];
-    arr = [limpo].concat(arr.filter(function(x){ return x !== limpo; })).slice(0, 6);
-    mapaFreq[chave] = arr;
-    gravarJson(ROTAS_FREQ_KEY, mapaFreq);
-  }
+  function obterChamados(){ var arr = lerJson(CHAMADOS_KEY, []); return Array.isArray(arr) ? arr : []; }
+  function obterTecnicos(){ var arr = lerJson(TEC_KEY, []); return Array.isArray(arr) ? arr : []; }
+  function obterLojas(){ var arr = lerJson(LOJAS_KEY, []); return Array.isArray(arr) ? arr : []; }
+  function obterBases(){ var arr = lerJson(BASES_KEY, []); return Array.isArray(arr) ? arr : []; }
 
   function resolverCoord(nome){
     var coords = lerJson(COORDS_KEY, {});
     var limpo = String(nome || "").trim();
-    if (coords && coords[limpo] && typeof coords[limpo].lat === "number" && typeof coords[limpo].lng === "number") {
-      return coords[limpo];
-    }
-    var lojas = obterLojas();
-    var loja = lojas.find(function(l){ return String(l.nome || "").toLowerCase() === limpo.toLowerCase(); });
+    if (coords && coords[limpo] && typeof coords[limpo].lat === "number" && typeof coords[limpo].lng === "number") return coords[limpo];
+    var loja = obterLojas().find(function(l){ return String(l.nome || "").toLowerCase() === limpo.toLowerCase(); });
     if (loja && typeof loja.lat === "number" && typeof loja.lng === "number") return { lat: loja.lat, lng: loja.lng };
-    var bases = obterBases();
-    var base = bases.find(function(b){ return String(b.nome || "").toLowerCase() === limpo.toLowerCase(); });
+    var base = obterBases().find(function(b){ return String(b.nome || "").toLowerCase() === limpo.toLowerCase(); });
     if (base && typeof base.lat === "number" && typeof base.lng === "number") return { lat: base.lat, lng: base.lng };
     return null;
-  }
-
-  function atualizarLinkGoogleTransit(perna){
-    var link = $("mdGoogleTransitLink");
-    if (!link) return;
-    var base = (($("baseNome") && $("baseNome").value) || "Base").trim();
-    var loja = (($("lojaNome") && $("lojaNome").value) || "Loja").trim();
-    var origem = (perna === "volta") ? loja : base;
-    var destino = (perna === "volta") ? base : loja;
-    var cOrig = resolverCoord(origem);
-    var cDest = resolverCoord(destino);
-
-    var origParam = cOrig ? (cOrig.lat + "," + cOrig.lng) : (origem + ", São Paulo, SP");
-    var destParam = cDest ? (cDest.lat + "," + cDest.lng) : (destino + ", São Paulo, SP");
-    link.href = "https://www.google.com/maps/dir/?api=1" +
-      "&origin=" + encodeURIComponent(origParam) +
-      "&destination=" + encodeURIComponent(destParam) +
-      "&travelmode=transit";
-
-    var mapaFreq = lerJson(ROTAS_FREQ_KEY, {});
-    var chave = chaveRotaFrequente(perna);
-    var salvos = (mapaFreq && Array.isArray(mapaFreq[chave])) ? mapaFreq[chave] : [];
-    var dicaFreq = salvos.length ? (" Linhas já usadas neste trajeto: " + salvos.join(", ") + ".") : "";
-    setTextoSeguro(
-      "mdTransitResumo",
-      "Origem: " + origem + " → Destino: " + destino + ". O Google Maps calcula baldeações e linhas de ônibus/metrô." + dicaFreq
-    );
-  }
-
-  function buscarPontosProximosOsm(perna){
-    var box = $("mdListaPontos");
-    if (!box) return;
-    var base = (($("baseNome") && $("baseNome").value) || "Base").trim();
-    var loja = (($("lojaNome") && $("lojaNome").value) || "Loja").trim();
-    var origem = (perna === "volta") ? loja : base;
-    var coord = resolverCoord(origem);
-    if (!coord) {
-      box.innerHTML = '<div class="md-stop-item">Sem coordenadas cadastradas para "' + esc(origem) + '". Use o botão do Google Maps para ver todas as linhas e baldeações.</div>';
-      return;
-    }
-    box.innerHTML = '<div class="md-stop-item">Buscando paradas próximas a ' + esc(origem) + '...</div>';
-    var raio = 550;
-    var query = '[out:json][timeout:10];(node["highway"="bus_stop"](around:' + raio + ',' + coord.lat + ',' + coord.lng + ');node["railway"="station"](around:' + raio + ',' + coord.lat + ',' + coord.lng + '););out body 12;';
-    fetch("https://overpass-api.de/api/interpreter", {
-      method: "POST",
-      body: query
-    })
-      .then(function(r){ return r.json(); })
-      .then(function(data){
-        var els = (data && Array.isArray(data.elements)) ? data.elements : [];
-        if (!els.length) {
-          box.innerHTML = '<div class="md-stop-item">Nenhuma parada OSM encontrada num raio de 550m. Abra o Google Maps para ver o itinerário completo.</div>';
-          return;
-        }
-        box.innerHTML = els.slice(0, 8).map(function(el){
-          var tags = el.tags || {};
-          var nome = tags.name || "Ponto de ônibus";
-          var linhas = tags.route_ref || tags.ref || "";
-          var texto = nome + (linhas ? " [linhas OSM: " + linhas + "]" : " (sem linha no OSM — confira no Google Maps)");
-          return '<div class="md-stop-item" data-sug="' + esc(linhas || nome) + '">' + esc(texto) + '</div>';
-        }).join("");
-        box.querySelectorAll(".md-stop-item[data-sug]").forEach(function(item){
-          item.addEventListener("click", function(){
-            var inp = $("mdLinha");
-            if (inp) inp.value = item.getAttribute("data-sug") || "";
-          });
-        });
-      })
-      .catch(function(){
-        box.innerHTML = '<div class="md-stop-item">Não foi possível consultar o OSM agora. Use "Abrir rota de ônibus no Google Maps".</div>';
-      });
   }
 
   function popularAtalhoTecnicos(){
@@ -439,53 +281,68 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
     if (!sel) return;
     var tecs = obterTecnicos();
     var html = '<option value="">Selecionar volante...</option>';
-
     tecs.forEach(function(t){
       if (!t || !t.nome) return;
       var id = String(t.id || t.nome);
       var pres = t.presenca || "online";
-      var label = t.nome + (pres !== "online" ? " (" + pres + ")" : "");
-      html += '<option value="' + esc(id) + '">' + esc(label) + '</option>';
+      html += '<option value="' + esc(id) + '">' + esc(t.nome + (pres !== "online" ? " (" + pres + ")" : "")) + '</option>';
     });
     sel.innerHTML = html;
-
     sel.value = "";
   }
 
-  function selecionarChamadoAtivo(ticketDigitado){
+  function estaEncerradoDefinitivo(c, regs){
+    if (!c) return false;
+    if (c.encerradoDefinitivo === true) return true;
+    var st = String(c.status || "").toLowerCase().trim();
+    if (["concluido", "concluído", "encerrado", "finalizado"].indexOf(st) !== -1) return true;
+    var tk = String(c.ticket || c.id || "").replace(/\D+/g, "");
+    if (tk && Array.isArray(regs)) {
+      var r = regs.find(function(x){ return String(x.ticket || "").replace(/\D+/g, "") === tk; });
+      if (r && r.status && ["concluido", "concluído", "encerrado", "finalizado"].indexOf(String(r.status).toLowerCase().trim()) !== -1) return true;
+    }
+    return false;
+  }
+
+  function selecionarChamadoAtivo(ticketDigitado, tecnicoOpt){
     var chamados = obterChamados();
     var lojas = obterLojas();
     var bases = obterBases();
     var regs = lerJson(REG_KEY, []);
     if (!Array.isArray(regs)) regs = [];
     var limpo = String(ticketDigitado || "").replace(/\D+/g, "");
+    var tec = tecnicoOpt || tecnicoAtivoFiltro || null;
     var ch = null;
 
-    var statusesEncerrados = ["concluido", "concluído", "solucionado", "pendente", "encerrado", "finalizado"];
-    function estaEncerrado(c){
-      if (!c) return false;
-      var st = String(c.status || "").toLowerCase().trim();
-      if (st && statusesEncerrados.indexOf(st) !== -1) return true;
-      var tk = String(c.ticket || c.id || "").replace(/\D+/g, "");
-      if (tk) {
-        var r = regs.find(function(x){ return String(x.ticket || "").replace(/\D+/g, "") === tk; });
-        if (r && r.status && statusesEncerrados.indexOf(String(r.status).toLowerCase().trim()) !== -1) return true;
-      }
-      return false;
-    }
-
     if (limpo) {
-      ch = chamados.find(function(c){
-        return String(c.ticket || c.id || "").replace(/\D+/g, "") === limpo;
-      });
+      ch = chamados.find(function(c){ return String(c.ticket || c.id || "").replace(/\D+/g, "") === limpo; });
     }
-    if (!ch) {
-      var tecSel = ($("tecnicoNome") && $("tecnicoNome").value || "").trim().toLowerCase();
+    if (!ch && tec) {
+      var tecNome = String(tec.nome || "").toLowerCase().trim();
+      var tecId = String(tec.id || "").trim();
+      var permitidas = Array.isArray(tec.lojasPermitidasIds) ? tec.lojasPermitidasIds.map(String) : [];
+
+      // 1) Chamado aberto atribuído diretamente ao volante
       ch = chamados.find(function(c){
-        if (estaEncerrado(c)) return false;
-        if (tecSel && c.volanteNome && String(c.volanteNome).toLowerCase().trim() !== tecSel) return false;
-        return true;
+        if (estaEncerradoDefinitivo(c, regs)) return false;
+        var mesmoId = tecId && String(c.volanteId || "").trim() === tecId;
+        var mesmoNome = tecNome && String(c.volanteNome || "").toLowerCase().trim() === tecNome;
+        return mesmoId || mesmoNome;
       }) || null;
+
+      // 2) Fallback: chamado aberto sem volante (ou liberado) cuja loja está habilitada para o volante
+      if (!ch && permitidas.length) {
+        ch = chamados.find(function(c){
+          if (estaEncerradoDefinitivo(c, regs)) return false;
+          var lojaId = String(c.lojaId || "").trim();
+          var naLoja = lojaId && permitidas.indexOf(lojaId) !== -1;
+          var semVolante = !String(c.volanteNome || "").trim() || String(c.volanteNome || "").toLowerCase().trim() === "sem volante";
+          return naLoja && (semVolante || !c.manualSemVolante);
+        }) || null;
+      }
+    }
+    if (!ch && !limpo && !tec) {
+      ch = chamados.find(function(c){ return !estaEncerradoDefinitivo(c, regs) && String(c.status || "").toLowerCase() === "aberto"; }) || null;
     }
 
     if (ch) {
@@ -494,87 +351,73 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
       var lojaNome = (loja && loja.nome) || ch.lojaNome || "";
       var baseNome = (base && base.nome) || ch.baseNome || "Matriz";
 
-      if (!$("ticketNum").value.trim()) $("ticketNum").value = ch.ticket || ch.id || "";
-      if (lojaNome && !$("lojaNome").value.trim()) $("lojaNome").value = lojaNome;
-      if (baseNome && !$("baseNome").value.trim()) $("baseNome").value = baseNome;
-      if (ch.volanteNome && !$("tecnicoNome").value.trim()) $("tecnicoNome").value = ch.volanteNome;
+      if ($("ticketNum")) $("ticketNum").value = ch.ticket || ch.id || "";
+      if ($("lojaNome")) $("lojaNome").value = lojaNome;
+      if ($("baseNome")) $("baseNome").value = baseNome;
+      if ($("tecnicoNome")) {
+        if (tec && tec.nome) $("tecnicoNome").value = tec.nome;
+        else if (ch.volanteNome) $("tecnicoNome").value = ch.volanteNome;
+      }
 
       var regMatch = regs.find(function(x){
         return String(x.ticket || "").replace(/\D+/g, "") === String(ch.ticket || ch.id || "").replace(/\D+/g, "");
       });
-      var stEfetivo = (regMatch && regMatch.status) || ch.status || "aberto";
+      var stEfetivo = ch.status || (regMatch && regMatch.status) || "aberto";
       var ciclo = Number(ch.ciclo || 1);
       var evCount = (regMatch && Array.isArray(regMatch.eventos)) ? regMatch.eventos.length : (Array.isArray(ch.entradas) ? ch.entradas.length : 0);
+      var origemVinculo = (!ch.volanteNome && tec) ? " • Vinculado por loja habilitada" : "";
       setTextoSeguro(
         "bannerChamado",
         "Chamado vinculado: Ticket #" + (ch.ticket || ch.id) +
         " • Status: " + stEfetivo +
         " • Ciclo " + ciclo + "/2 (" + evCount + "/" + MAX_ETAPAS + " etapas)" +
         " • Loja: " + (lojaNome || "-") +
-        " • Base: " + (baseNome || "-")
+        " • Base: " + (baseNome || "-") +
+        origemVinculo
       );
     } else {
       if (!limpo) {
         if ($("ticketNum")) $("ticketNum").value = "";
         if ($("lojaNome")) $("lojaNome").value = "";
         if ($("baseNome")) $("baseNome").value = "";
-        if ($("tecnicoNome")) $("tecnicoNome").value = "";
+        if ($("tecnicoNome") && !tec) $("tecnicoNome").value = "";
       }
-      setTextoSeguro("bannerChamado", "Nenhum chamado aberto no momento. Selecione um volante ou informe um novo ticket.");
+      setTextoSeguro("bannerChamado", "Nenhum chamado aberto para este volante/loja no momento.");
     }
     return ch;
   }
 
   function bloquearCamposChamado(){
     var temChamado = Boolean(selecionarChamadoAtivo(($("ticketNum") && $("ticketNum").value) || ""));
-    ["ticketNum", "tecnicoNome", "baseNome", "lojaNome"].forEach(function(id){
+    ["ticketNum", "baseNome", "lojaNome"].forEach(function(id){
       var el = $(id);
       if (!el) return;
-      var temValor = Boolean(el.value && el.value.trim());
-      var travar = temChamado && temValor;
+      var travar = temChamado && Boolean(el.value && el.value.trim());
       el.readOnly = travar;
-      el.setAttribute("aria-readonly", travar ? "true" : "false");
     });
-    var selTec = $("atalhoTec");
-    if (selTec && temChamado && $("tecnicoNome") && $("tecnicoNome").value.trim()) {
-      selTec.disabled = true;
-    }
+    if ($("tecnicoNome")) $("tecnicoNome").readOnly = false;
   }
 
   function atualizarEstadoEncerramento(){
     var evs = (registroAtual && registroAtual.eventos) || [];
     var chamado = selecionarChamadoAtivo(($("ticketNum") && $("ticketNum").value) || "");
-    var statusesEncerrados = ["concluido", "concluído", "solucionado", "pendente", "encerrado", "finalizado"];
-    var stCh = chamado ? String(chamado.status || "").toLowerCase().trim() : "";
-    var stReg = (registroAtual && registroAtual.status) ? String(registroAtual.status).toLowerCase().trim() : "";
-    var jaEncerrado = Boolean(
-      (stCh && statusesEncerrados.indexOf(stCh) !== -1) ||
-      (stReg && statusesEncerrados.indexOf(stReg) !== -1)
-    );
+    var regs = lerJson(REG_KEY, []);
+    var jaEncerrado = Boolean(chamado && estaEncerradoDefinitivo(chamado, regs));
     var atingiuLimite = evs.length >= MAX_ETAPAS || jaEncerrado;
 
     var btnReg = $("btnRegistrarEtapa");
     if (btnReg) {
       btnReg.disabled = atingiuLimite;
       btnReg.style.opacity = atingiuLimite ? ".55" : "1";
-      btnReg.textContent = jaEncerrado
-        ? "Chamado encerrado"
-        : (evs.length >= MAX_ETAPAS ? "Limite de etapas atingido (12/12)" : "Registrar próxima etapa (GPS)");
+      btnReg.textContent = jaEncerrado ? "Chamado encerrado" : (evs.length >= MAX_ETAPAS ? "Limite de etapas atingido (12/12)" : "Registrar próxima etapa (GPS)");
     }
-
     var bloco = $("blocoEncerramento");
-    if (bloco) {
-      var mostrarEnc = evs.length >= 6 || jaEncerrado;
-      bloco.classList.toggle("show", mostrarEnc);
-    }
-
+    if (bloco) bloco.classList.toggle("show", evs.length >= 6 || jaEncerrado);
     var btnEnc = $("btnEncerrarChamado");
     if (btnEnc) {
       btnEnc.disabled = jaEncerrado;
       btnEnc.style.opacity = jaEncerrado ? ".65" : "1";
-      btnEnc.textContent = jaEncerrado
-        ? ("Chamado encerrado (" + String((chamado && chamado.status) || (registroAtual && registroAtual.status) || "").toUpperCase() + ")")
-        : "Encerrar chamado";
+      btnEnc.textContent = jaEncerrado ? "Chamado encerrado" : "Encerrar chamado";
     }
   }
 
@@ -591,8 +434,7 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
         tecnico: ($("tecnicoNome").value || "").trim(),
         base: ($("baseNome").value || "").trim() || "Matriz",
         loja: ($("lojaNome").value || "").trim(),
-        eventos: [],
-        deslocamentos: { ida: {}, volta: {} }
+        eventos: [], deslocamentos: { ida: {}, volta: {} }
       });
     }
     return registroAtual;
@@ -609,14 +451,11 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
     var regs = lerJson(REG_KEY, []);
     if (!Array.isArray(regs)) regs = [];
     var idx = regs.findIndex(function(r){ return String(r.ticket || "") === registroAtual.ticket; });
-    if (idx !== -1) regs[idx] = registroAtual;
-    else regs.push(registroAtual);
+    if (idx !== -1) regs[idx] = registroAtual; else regs.push(registroAtual);
     gravarJson(REG_KEY, regs);
 
     var chamados = obterChamados();
-    var cIdx = chamados.findIndex(function(c){
-      return String(c.ticket || c.id || "") === registroAtual.ticket;
-    });
+    var cIdx = chamados.findIndex(function(c){ return String(c.ticket || c.id || "") === registroAtual.ticket; });
     if (cIdx !== -1) {
       chamados[cIdx].deslocamentos = registroAtual.deslocamentos;
       if (registroAtual.base) chamados[cIdx].baseNome = registroAtual.base;
@@ -624,616 +463,129 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
     }
   }
 
-  function atualizarBotoesModalDesloc(){
-    var cfg = estadoPendenteDesloc || {};
-    var travar = Boolean(cfg.travarModal);
-    var modesEl = $("mdModes");
-    var noteEl = $("mdLockedNote");
-    var btns = document.querySelectorAll("#mdModes .md-mode-btn");
-    btns.forEach(function(b){
-      var m = b.getAttribute("data-modal");
-      var isActive = (m === modalSelecionado);
-      b.classList.toggle("active", isActive);
-      if (travar) {
-        b.disabled = !isActive;
-        b.style.pointerEvents = isActive ? "auto" : "none";
-        b.style.opacity = isActive ? "1" : ".42";
-      } else {
-        b.disabled = false;
-        b.style.pointerEvents = "auto";
-        b.style.opacity = "1";
-      }
-    });
-    if (modesEl) modesEl.classList.toggle("locked", travar);
-    if (noteEl) {
-      if (travar) {
-        noteEl.style.display = "block";
-        noteEl.textContent = "Definido na saída: " + labelPorModal(modalSelecionado) + ". Informe apenas o valor gasto para concluir.";
-      } else {
-        noteEl.style.display = "none";
-        noteEl.textContent = "";
-      }
-    }
-    var campoCond = $("mdCampoConducao");
-    if (campoCond) campoCond.style.display = (modalSelecionado === "conducao") ? "block" : "none";
-    if (modalSelecionado === "conducao") {
-      var perna = cfg.perna || "ida";
-      atualizarDatalistLinhas(perna);
-      atualizarLinkGoogleTransit(perna);
-    }
-  }
-
-  function abrirModalDesloc(cfg){
-    var modal = $("modalDeslocamento");
-    estadoPendenteDesloc = cfg || null;
-
-    var pernaAtual = (registroAtual && registroAtual.deslocamentos && cfg && cfg.perna)
-      ? registroAtual.deslocamentos[cfg.perna]
-      : null;
-    modalSelecionado = (cfg && cfg.modalInicial) || (pernaAtual && pernaAtual.modal) || "conducao";
-
-    setTextoSeguro("mdTitulo", (cfg && cfg.titulo) || "Meio de locomoção");
-    setTextoSeguro("mdSubtitulo", (cfg && cfg.descricao) || "Trajeto");
-    if ($("mdLinha")) $("mdLinha").value = (pernaAtual && pernaAtual.linhaConducao) || "";
-    if ($("mdListaPontos")) $("mdListaPontos").innerHTML = "";
-
-    var blocoValor = $("mdBlocoValor");
-    var mostrarValor = Boolean(cfg && cfg.modo === "chegada");
-    if (blocoValor) blocoValor.style.display = mostrarValor ? "block" : "none";
-    if ($("mdValor")) {
-      var valPadrao = (pernaAtual && Number(pernaAtual.valorGasto || 0) > 0)
-        ? Number(pernaAtual.valorGasto).toFixed(2)
-        : (cfg && Number(cfg.valorEstimado || 0) > 0 ? Number(cfg.valorEstimado).toFixed(2) : "");
-      $("mdValor").value = valPadrao;
-    }
-    setTextoSeguro("mdDicaValor", (cfg && cfg.dicaValor) || "");
-
-    atualizarBotoesModalDesloc();
-
-    if (!modal) {
-      if (cfg && typeof cfg.onConfirm === "function") {
-        cfg.onConfirm({ modal: modalSelecionado, linhaConducao: "", valorGasto: 0 });
-      }
-      return;
-    }
-    modal.style.display = "flex";
-    modal.classList.add("open");
-    modal.setAttribute("aria-hidden", "false");
-  }
-
-  function fecharModalDesloc(){
-    var modal = $("modalDeslocamento");
-    estadoPendenteDesloc = null;
-    if (modal) {
-      modal.classList.remove("open");
-      modal.style.display = "none";
-      modal.setAttribute("aria-hidden", "true");
-    }
-  }
-
   function renderResumoDeslocamentos(){
     var box = $("resumoDeslocamentos");
     if (!box) return;
     var reg = normalizarRegistro(registroAtual || {});
-    var ida = reg.deslocamentos.ida;
-    var volta = reg.deslocamentos.volta;
+    var ida = reg.deslocamentos.ida, volta = reg.deslocamentos.volta;
     var total = Number(ida.valorGasto || 0) + Number(volta.valorGasto || 0);
-
     function card(titulo, p){
       var cls = p.modal ? (" " + p.modal) : "";
-      var linha = (p.modal === "conducao" && p.linhaConducao) ? (" • Linha: " + esc(p.linhaConducao)) : "";
       var dist = p.distanciaKm > 0 ? (p.distanciaKm.toFixed(2) + " km") : "-";
       var tempo = p.tempoRealMin != null ? (p.tempoRealMin + " min") : (p.tempoEstimadoMin != null ? (p.tempoEstimadoMin + " min est.") : "-");
-      return '<div class="desloc-card' + cls + '">' +
-        '<strong>' + esc(titulo) + ' — ' + esc(labelPorModal(p.modal)) + linha + '</strong>' +
-        '<div style="color:#475569;margin-top:3px">Distância: ' + esc(dist) + ' • Tempo: ' + esc(tempo) + ' • Valor: <b>R$ ' + Number(p.valorGasto || 0).toFixed(2) + '</b></div>' +
-      '</div>';
+      return '<div class="desloc-card' + cls + '"><strong>' + esc(titulo) + ' — ' + esc(labelPorModal(p.modal)) + '</strong><div style="color:#475569;margin-top:3px">Distância: ' + esc(dist) + ' • Tempo: ' + esc(tempo) + ' • Valor: <b>R$ ' + Number(p.valorGasto || 0).toFixed(2) + '</b></div></div>';
     }
-
-    box.innerHTML =
-      card("Ida (Base → Loja)", ida) +
-      card("Volta (Loja → Base)", volta) +
-      '<div class="desloc-card" style="border-left-color:#123b66;background:#f1f5f9">' +
-        '<strong>Total de locomoção</strong>' +
-        '<div style="color:#334155;margin-top:3px">Valor total gasto: <b>R$ ' + total.toFixed(2) + '</b></div>' +
-      '</div>';
+    box.innerHTML = card("Ida (Base → Loja)", ida) + card("Volta (Loja → Base)", volta) +
+      '<div class="desloc-card" style="border-left-color:#123b66;background:#f1f5f9"><strong>Total de locomoção</strong><div style="color:#334155;margin-top:3px">Valor total gasto: <b>R$ ' + total.toFixed(2) + '</b></div></div>';
   }
 
   function renderEtapas(){
     var box = $("listaEtapas");
     if (!box) return;
     var evs = (registroAtual && registroAtual.eventos) || [];
-    if (!evs.length) {
-      box.innerHTML = '<div class="etapa"><span>Nenhuma etapa registrada ainda.</span><span>0/' + MAX_ETAPAS + '</span></div>';
-      return;
-    }
+    if (!evs.length) { box.innerHTML = '<div class="etapa"><span>Nenhuma etapa registrada ainda.</span><span>0/' + MAX_ETAPAS + '</span></div>'; return; }
     box.innerHTML = evs.map(function(e, i){
       return '<div class="etapa done"><span><b>#' + (i + 1) + '</b> ' + esc(e.etapa || "") + ' — ' + esc(e.local || "-") + '</span><span>' + esc(e.dataHora || "") + '</span></div>';
     }).join("");
   }
 
   function criarIconeBandeira(rotulo, classeExtra){
-    return L.divIcon({
-      className: "",
-      html: '<div class="pin-badge ' + classeExtra + '"><span>' + esc(rotulo) + '</span></div>',
-      iconSize: [26, 26],
-      iconAnchor: [13, 24],
-      popupAnchor: [0, -22]
-    });
+    return L.divIcon({ className: "", html: '<div class="pin-badge ' + classeExtra + '"><span>' + esc(rotulo) + '</span></div>', iconSize: [26, 26], iconAnchor: [13, 24], popupAnchor: [0, -22] });
   }
 
   function renderMapa(){
     if (typeof L === "undefined") return;
     if (!mapa) {
       mapa = L.map("mapaVolante", { zoomControl: true }).setView([-23.5505, -46.6333], 12);
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-        attribution: "&copy; OpenStreetMap"
-      }).addTo(mapa);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap" }).addTo(mapa);
       camadaMapa = L.layerGroup().addTo(mapa);
     }
     camadaMapa.clearLayers();
-
     var baseNome = (($("baseNome") && $("baseNome").value) || "Base").trim();
     var lojaNome = (($("lojaNome") && $("lojaNome").value) || "Loja").trim();
-    var cBase = resolverCoord(baseNome);
-    var cLoja = resolverCoord(lojaNome);
-
+    var cBase = resolverCoord(baseNome), cLoja = resolverCoord(lojaNome);
     var boundsPts = [];
-
-    if (cBase && typeof cBase.lat === "number" && typeof cBase.lng === "number") {
-      var llB = [cBase.lat, cBase.lng];
-      boundsPts.push(llB);
-      L.marker(llB, { icon: criarIconeBandeira("B", "pin-base"), zIndexOffset: 500 })
-        .addTo(camadaMapa)
-        .bindPopup("<b>Base (B)</b>: " + esc(baseNome));
-    }
-
-    if (cLoja && typeof cLoja.lat === "number" && typeof cLoja.lng === "number") {
-      var llL = [cLoja.lat, cLoja.lng];
-      boundsPts.push(llL);
-      L.marker(llL, { icon: criarIconeBandeira("L", "pin-loja"), zIndexOffset: 500 })
-        .addTo(camadaMapa)
-        .bindPopup("<b>Loja (L)</b>: " + esc(lojaNome));
-    }
-
+    if (cBase) { var llB = [cBase.lat, cBase.lng]; boundsPts.push(llB); L.marker(llB, { icon: criarIconeBandeira("B", "pin-base") }).addTo(camadaMapa).bindPopup("<b>Base</b>: " + esc(baseNome)); }
+    if (cLoja) { var llL = [cLoja.lat, cLoja.lng]; boundsPts.push(llL); L.marker(llL, { icon: criarIconeBandeira("L", "pin-loja") }).addTo(camadaMapa).bindPopup("<b>Loja</b>: " + esc(lojaNome)); }
     var evs = (registroAtual && registroAtual.eventos) || [];
-    var desc = (registroAtual && registroAtual.deslocamentos) || {};
     var pts = [];
-
     evs.forEach(function(e, idx){
       if (typeof e.latitude === "number" && typeof e.longitude === "number") {
-        var ll = [e.latitude, e.longitude];
-        pts.push(ll);
-        boundsPts.push(ll);
-
-        var num = e.numero || (idx + 1);
-        var perna = (num <= 4 || (num >= 7 && num <= 10)) ? desc.ida : desc.volta;
-        var modal = (perna && perna.modal) || "";
-        var clsEvt = modal === "conducao" ? "pin-evt-conducao"
-          : (modal === "uber" ? "pin-evt-uber"
-          : (modal === "proprio" ? "pin-evt-proprio" : "pin-evt-default"));
-
-        L.marker(ll, { icon: criarIconeBandeira(String(num), clsEvt), zIndexOffset: 600 + num })
-          .addTo(camadaMapa)
-          .bindPopup("<b>#" + num + "</b> " + esc(e.etapa || "") + "<br>" + esc(e.local || "") + " • " + esc(e.dataHora || ""));
+        var ll = [e.latitude, e.longitude]; pts.push(ll); boundsPts.push(ll);
+        L.marker(ll, { icon: criarIconeBandeira(String(e.numero || (idx + 1)), "pin-evt-default") }).addTo(camadaMapa);
       }
     });
-
-    if (pts.length >= 2) {
-      var corLinha = (desc.ida && desc.ida.corRota) || "#0f766e";
-      L.polyline(pts, { color: corLinha, weight: 4 }).addTo(camadaMapa);
-    }
-
-    if (boundsPts.length >= 2) {
-      mapa.fitBounds(L.latLngBounds(boundsPts).pad(0.25), { maxZoom: 16 });
-    } else if (boundsPts.length === 1) {
-      mapa.setView(boundsPts[0], 15);
-    }
+    if (pts.length >= 2) L.polyline(pts, { color: "#0f766e", weight: 4 }).addTo(camadaMapa);
+    if (boundsPts.length >= 2) mapa.fitBounds(L.latLngBounds(boundsPts).pad(0.25), { maxZoom: 16 });
+    else if (boundsPts.length === 1) mapa.setView(boundsPts[0], 15);
   }
 
   function capturarGps(cb){
-    if (!navigator.geolocation) {
-      cb({ latitude: -23.5505, longitude: -46.6333, origem: "fallback" });
-      return;
-    }
+    if (!navigator.geolocation) { cb({ latitude: -23.5505, longitude: -46.6333, origem: "fallback" }); return; }
     navigator.geolocation.getCurrentPosition(
-      function(pos){
-        cb({ latitude: pos.coords.latitude, longitude: pos.coords.longitude, origem: "gps" });
-      },
-      function(){
-        cb({ latitude: -23.5505, longitude: -46.6333, origem: "fallback" });
-      },
+      function(pos){ cb({ latitude: pos.coords.latitude, longitude: pos.coords.longitude, origem: "gps" }); },
+      function(){ cb({ latitude: -23.5505, longitude: -46.6333, origem: "fallback" }); },
       { enableHighAccuracy: true, timeout: 6000, maximumAge: 10000 }
     );
-  }
-
-  function concluirRegistroEtapa(numEtapa, nomeEtapa, gps, dadosDesloc){
-    var local = (numEtapa === 1 || numEtapa === 6 || numEtapa === 7 || numEtapa === 12)
-      ? (($("baseNome").value || "").trim() || "Base")
-      : (($("lojaNome").value || "").trim() || "Loja");
-
-    registroAtual.eventos.push({
-      numero: numEtapa,
-      etapa: nomeEtapa,
-      local: local,
-      dataHora: agoraBr(),
-      latitude: gps.latitude,
-      longitude: gps.longitude,
-      origem: gps.origem || "gps"
-    });
-
-    if (dadosDesloc && dadosDesloc.perna) {
-      var p = registroAtual.deslocamentos[dadosDesloc.perna] || normalizarPerna({});
-      p.modal = dadosDesloc.modal || p.modal || "conducao";
-      p.corRota = corPorModal(p.modal);
-      p.linhaConducao = dadosDesloc.linhaConducao || "";
-      if (p.modal === "conducao" && p.linhaConducao) {
-        salvarLinhaFrequente(dadosDesloc.perna, p.linhaConducao);
-      }
-      if (dadosDesloc.tipo === "saida") {
-        p.saidaEm = agoraBr();
-      } else if (dadosDesloc.tipo === "chegada") {
-        p.chegadaEm = agoraBr();
-        p.valorGasto = Number(dadosDesloc.valorGasto || 0);
-      }
-      registroAtual.deslocamentos[dadosDesloc.perna] = p;
-    }
-
-    salvarRegistroAtual();
-    renderEtapas();
-    renderResumoDeslocamentos();
-    renderMapa();
-    atualizarEstadoEncerramento();
-    setTextoSeguro("msg", "Etapa #" + numEtapa + " (" + nomeEtapa + ") registrada com sucesso.");
   }
 
   function registrarProximaEtapa(){
     carregarOuCriarRegistro();
     var prox = registroAtual.eventos.length + 1;
-    if (prox > MAX_ETAPAS) {
-      setTextoSeguro("msg", "Limite de " + MAX_ETAPAS + " etapas atingido para este chamado.");
-      return;
-    }
-    var nomeEtapa = ETAPAS_PADRAO[prox - 1] || ("Etapa " + prox);
-
+    if (prox > MAX_ETAPAS) return;
     capturarGps(function(gps){
-      if (prox === 1 || prox === 7) {
-        abrirModalDesloc({
-          perna: "ida",
-          modo: "saida",
-          titulo: "Saindo da base — meio de locomoção",
-          descricao: "Trajeto: Base → Loja",
-          onConfirm: function(res){
-            concluirRegistroEtapa(prox, nomeEtapa, gps, {
-              perna: "ida",
-              tipo: "saida",
-              modal: res.modal,
-              linhaConducao: res.linhaConducao
-            });
-          }
-        });
-        return;
-      }
-      if (prox === 2 || prox === 8) {
-        var idaAtual = registroAtual.deslocamentos.ida || {};
-        var modalIda = idaAtual.modal || "conducao";
-        var travarIda = Boolean(idaAtual.modal);
-        var est = (modalIda === "proprio") ? Number((idaAtual.distanciaKm || 0) * TAXA_PROPRIO_KM) : 0;
-        var dicaIda = modalIda === "proprio"
-          ? "Estimativa veículo próprio: R$ 1,20/km."
-          : (modalIda === "uber" ? "Informe o valor final da corrida de Uber." : "Informe o valor gasto com condução (passagem/integração).");
-        abrirModalDesloc({
-          perna: "ida",
-          modo: "chegada",
-          modalInicial: modalIda,
-          travarModal: travarIda,
-          titulo: "Chegada na loja — valor da ida (" + labelPorModal(modalIda) + ")",
-          descricao: "Trajeto: Base → Loja" + (idaAtual.linhaConducao ? (" • Linha: " + idaAtual.linhaConducao) : ""),
-          valorEstimado: est,
-          dicaValor: dicaIda,
-          onConfirm: function(res){
-            concluirRegistroEtapa(prox, nomeEtapa, gps, {
-              perna: "ida",
-              tipo: "chegada",
-              modal: modalIda,
-              linhaConducao: idaAtual.linhaConducao || res.linhaConducao,
-              valorGasto: res.valorGasto
-            });
-          }
-        });
-        return;
-      }
-      if (prox === 5 || prox === 11) {
-        abrirModalDesloc({
-          perna: "volta",
-          modo: "saida",
-          titulo: "Saindo da loja — meio de locomoção",
-          descricao: "Trajeto: Loja → Base",
-          onConfirm: function(res){
-            concluirRegistroEtapa(prox, nomeEtapa, gps, {
-              perna: "volta",
-              tipo: "saida",
-              modal: res.modal,
-              linhaConducao: res.linhaConducao
-            });
-          }
-        });
-        return;
-      }
-      if (prox === 6 || prox === 12) {
-        var voltaAtual = registroAtual.deslocamentos.volta || {};
-        var modalVolta = voltaAtual.modal || "conducao";
-        var travarVolta = Boolean(voltaAtual.modal);
-        var estV = (modalVolta === "proprio") ? Number((voltaAtual.distanciaKm || 0) * TAXA_PROPRIO_KM) : 0;
-        var dicaVolta = modalVolta === "proprio"
-          ? "Estimativa veículo próprio: R$ 1,20/km."
-          : (modalVolta === "uber" ? "Informe o valor final da corrida de Uber." : "Informe o valor gasto com condução (passagem/integração).");
-        abrirModalDesloc({
-          perna: "volta",
-          modo: "chegada",
-          modalInicial: modalVolta,
-          travarModal: travarVolta,
-          titulo: "Chegada à base — valor da volta (" + labelPorModal(modalVolta) + ")",
-          descricao: "Trajeto: Loja → Base" + (voltaAtual.linhaConducao ? (" • Linha: " + voltaAtual.linhaConducao) : ""),
-          valorEstimado: estV,
-          dicaValor: dicaVolta,
-          onConfirm: function(res){
-            concluirRegistroEtapa(prox, nomeEtapa, gps, {
-              perna: "volta",
-              tipo: "chegada",
-              modal: modalVolta,
-              linhaConducao: voltaAtual.linhaConducao || res.linhaConducao,
-              valorGasto: res.valorGasto
-            });
-          }
-        });
-        return;
-      }
-      concluirRegistroEtapa(prox, nomeEtapa, gps, null);
-    });
-  }
-
-  // Eventos do modal
-  document.querySelectorAll("#mdModes .md-mode-btn").forEach(function(btn){
-    btn.addEventListener("click", function(e){
-      e.preventDefault();
-      if (estadoPendenteDesloc && estadoPendenteDesloc.travarModal) return;
-      modalSelecionado = btn.getAttribute("data-modal") || "conducao";
-      atualizarBotoesModalDesloc();
-    });
-  });
-
-  if ($("mdBuscarPontos")) {
-    $("mdBuscarPontos").addEventListener("click", function(){
-      var perna = (estadoPendenteDesloc && estadoPendenteDesloc.perna) || "ida";
-      buscarPontosProximosOsm(perna);
-    });
-  }
-
-  if ($("mdCancelar")) {
-    $("mdCancelar").addEventListener("click", function(){
-      fecharModalDesloc();
-    });
-  }
-
-  if ($("mdConfirmar")) {
-    $("mdConfirmar").addEventListener("click", function(){
-      var cfg = estadoPendenteDesloc;
-      var modal = modalSelecionado || "conducao";
-      var linha = ($("mdLinha") && $("mdLinha").value.trim()) || "";
-      var valor = ($("mdValor") && Number($("mdValor").value || 0)) || 0;
-      fecharModalDesloc();
-      if (cfg && typeof cfg.onConfirm === "function") {
-        cfg.onConfirm({ modal: modal, linhaConducao: linha, valorGasto: valor });
-      }
+      registroAtual.eventos.push({
+        numero: prox,
+        etapa: ETAPAS_PADRAO[prox - 1] || ("Etapa " + prox),
+        local: (($("lojaNome") && $("lojaNome").value) || "Loja").trim(),
+        dataHora: agoraBr(),
+        latitude: gps.latitude,
+        longitude: gps.longitude,
+        origem: gps.origem || "gps"
+      });
+      salvarRegistroAtual();
+      renderEtapas();
+      renderMapa();
+      atualizarEstadoEncerramento();
     });
   }
 
   if ($("atalhoTec")) {
     $("atalhoTec").addEventListener("change", function(){
       var val = this.value;
-      var tecs = obterTecnicos();
-      var tec = tecs.find(function(t){ return String(t.id || t.nome) === String(val); });
+      var tec = obterTecnicos().find(function(t){ return String(t.id || t.nome) === String(val); }) || null;
+      tecnicoAtivoFiltro = tec;
       if (tec) {
-        $("tecnicoNome").readOnly = false;
         $("tecnicoNome").value = tec.nome || "";
         localStorage.setItem(SEL_TEC_ID_KEY, String(tec.id || tec.nome));
         localStorage.setItem(SEL_TEC_NOME_KEY, String(tec.nome || ""));
-        var chTec = obterChamados().find(function(c){
-          var st = String((c && c.status) || "").toLowerCase().trim();
-          var enc = ["concluido", "concluído", "solucionado", "pendente", "encerrado", "finalizado"].indexOf(st) !== -1;
-          return !enc && c.volanteNome && String(c.volanteNome).toLowerCase().trim() === String(tec.nome || "").toLowerCase().trim();
-        });
-        if (!chTec) {
-          if ($("ticketNum")) { $("ticketNum").readOnly = false; $("ticketNum").value = ""; }
-          if ($("lojaNome")) { $("lojaNome").readOnly = false; $("lojaNome").value = ""; }
-          if ($("baseNome")) { $("baseNome").readOnly = false; $("baseNome").value = ""; }
-          registroAtual = null;
-          carregarOuCriarRegistro();
-          renderEtapas();
-          renderResumoDeslocamentos();
-          renderMapa();
-          atualizarEstadoEncerramento();
-        }
       } else {
         localStorage.removeItem(SEL_TEC_ID_KEY);
         localStorage.removeItem(SEL_TEC_NOME_KEY);
       }
-    });
-  }
-
-  if ($("ticketNum")) {
-    $("ticketNum").addEventListener("change", function(){
-      selecionarChamadoAtivo(this.value);
+      if ($("ticketNum")) $("ticketNum").value = "";
+      if ($("lojaNome")) $("lojaNome").value = "";
+      if ($("baseNome")) $("baseNome").value = "";
+      selecionarChamadoAtivo("", tec);
+      bloquearCamposChamado();
       carregarOuCriarRegistro();
       renderEtapas();
       renderResumoDeslocamentos();
       renderMapa();
-    });
-  }
-
-  if ($("btnRegistrarEtapa")) {
-    $("btnRegistrarEtapa").addEventListener("click", registrarProximaEtapa);
-  }
-
-  document.querySelectorAll("#statusEncerramento .status-pill").forEach(function(pill){
-    pill.addEventListener("click", function(){
-      statusEncerramentoSelecionado = pill.getAttribute("data-status") || "solucionado";
-      document.querySelectorAll("#statusEncerramento .status-pill").forEach(function(p){
-        p.classList.toggle("active", p === pill);
-      });
-    });
-  });
-
-  if ($("btnEncerrarChamado")) {
-    $("btnEncerrarChamado").addEventListener("click", function(){
-      var ticket = (($("ticketNum") && $("ticketNum").value) || "").trim();
-      var obs = (($("obsCampo") && $("obsCampo").value) || "").trim();
-      var assinaturaPng = (canvas && canvas.toDataURL) ? canvas.toDataURL("image/png") : "";
-      var chamados = obterChamados();
-      var limpoTicket = ticket.replace(/\D+/g, "");
-      var idx = chamados.findIndex(function(c){
-        var cTick = String(c.ticket || c.id || "");
-        return cTick === ticket || (limpoTicket && cTick.replace(/\D+/g, "") === limpoTicket);
-      });
-      if (idx !== -1) {
-        chamados[idx].status = statusEncerramentoSelecionado;
-        chamados[idx].encerradoEm = agoraBr();
-        chamados[idx].obsCampo = obs;
-        chamados[idx].assinaturaPng = assinaturaPng;
-        gravarJson(CHAMADOS_KEY, chamados);
-      }
-      if (registroAtual) {
-        registroAtual.status = statusEncerramentoSelecionado;
-        registroAtual.encerradoEm = agoraBr();
-        registroAtual.obsCampo = obs;
-        registroAtual.assinaturaPng = assinaturaPng;
-      }
-      salvarRegistroAtual();
-      var regs = lerJson(REG_KEY, []);
-      if (Array.isArray(regs)) {
-        var rIdx = regs.findIndex(function(r){ return String(r.ticket || "") === ticket; });
-        if (rIdx !== -1) {
-          regs[rIdx].status = statusEncerramentoSelecionado;
-          regs[rIdx].encerradoEm = agoraBr();
-          regs[rIdx].obsCampo = obs;
-          regs[rIdx].assinaturaPng = assinaturaPng;
-          gravarJson(REG_KEY, regs);
-        }
-      }
-      selecionarChamadoAtivo(ticket);
       atualizarEstadoEncerramento();
-      setTextoSeguro("msg", "Chamado #" + ticket + " encerrado como " + statusEncerramentoSelecionado.toUpperCase() + ".");
-      try {
-        localStorage.removeItem(SEL_TEC_ID_KEY);
-        localStorage.removeItem(SEL_TEC_NOME_KEY);
-      } catch(_){}
-      setTimeout(function(){
-        window.location.href = "./historico.html";
-      }, 900);
     });
   }
 
-  // Assinatura (com escala exata entre CSS rect e buffer interno + DPR)
-  var canvas = $("sigCanvas");
-  var ctx = canvas ? canvas.getContext("2d") : null;
-  var desenhando = false;
-  function ajustarResolucaoAssinatura(){
-    if (!canvas || !ctx) return;
-    var r = canvas.getBoundingClientRect();
-    var w = Math.max(200, Math.round(r.width || 440));
-    var h = Math.max(80, Math.round(r.height || 110));
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    var targetW = Math.round(w * dpr);
-    var targetH = Math.round(h * dpr);
-    if (canvas.width === targetW && canvas.height === targetH) return;
-    var snapshot = null;
-    try {
-      if (canvas.width > 0 && canvas.height > 0) snapshot = canvas.toDataURL("image/png");
-    } catch(e){}
-    canvas.width = targetW;
-    canvas.height = targetH;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.lineWidth = 2.2;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = "#123b66";
-    if (snapshot) {
-      var img = new Image();
-      img.onload = function(){ ctx.drawImage(img, 0, 0, w, h); };
-      img.src = snapshot;
-    }
-  }
-  function posCanvas(e){
-    var r = canvas.getBoundingClientRect();
-    var p = (e.touches && e.touches[0]) ? e.touches[0] : e;
-    var scaleX = (r.width > 0) ? ((canvas.width / (Math.min(window.devicePixelRatio || 1, 2))) / r.width) : 1;
-    var scaleY = (r.height > 0) ? ((canvas.height / (Math.min(window.devicePixelRatio || 1, 2))) / r.height) : 1;
-    return {
-      x: (p.clientX - r.left) * scaleX,
-      y: (p.clientY - r.top) * scaleY
-    };
-  }
-  if (canvas && ctx) {
-    ajustarResolucaoAssinatura();
-    window.addEventListener("resize", ajustarResolucaoAssinatura);
-    canvas.addEventListener("pointerdown", function(e){
-      e.preventDefault();
-      ajustarResolucaoAssinatura();
-      if (canvas.setPointerCapture && e.pointerId != null) {
-        try { canvas.setPointerCapture(e.pointerId); } catch(_){}
-      }
-      desenhando = true;
-      var p = posCanvas(e);
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y);
-    });
-    canvas.addEventListener("pointermove", function(e){
-      if (!desenhando) return;
-      e.preventDefault();
-      var p = posCanvas(e);
-      ctx.lineTo(p.x, p.y);
-      ctx.stroke();
-    });
-    function pararAssinatura(){ desenhando = false; }
-    canvas.addEventListener("pointerup", pararAssinatura);
-    canvas.addEventListener("pointercancel", pararAssinatura);
-    window.addEventListener("pointerup", pararAssinatura);
-  }
+  if ($("btnRegistrarEtapa")) $("btnRegistrarEtapa").addEventListener("click", registrarProximaEtapa);
+
+  var canvas = $("sigCanvas"), ctx = canvas ? canvas.getContext("2d") : null;
   if ($("btnLimparAss") && ctx && canvas) {
-    $("btnLimparAss").addEventListener("click", function(){
-      ctx.save();
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.restore();
-    });
+    $("btnLimparAss").addEventListener("click", function(){ ctx.clearRect(0, 0, canvas.width, canvas.height); });
   }
-
-  window.addEventListener("storage", function(e){
-    if (e.key === TEC_KEY || e.key === SEL_TEC_ID_KEY || e.key === SEL_TEC_NOME_KEY) {
-      popularAtalhoTecnicos();
-    }
-    if (e.key === CHAMADOS_KEY) {
-      selecionarChamadoAtivo($("ticketNum").value);
-    }
-  });
-
-  if (canal) {
-    canal.onmessage = function(ev){
-      if (!ev || !ev.data) return;
-      if (ev.data.key === TEC_KEY) popularAtalhoTecnicos();
-      if (ev.data.key === CHAMADOS_KEY) selecionarChamadoAtivo($("ticketNum").value);
-    };
-  }
-
-  window.popularAtalhoTecnicos = popularAtalhoTecnicos;
-  window.abrirModalDesloc = abrirModalDesloc;
-  window.fecharModalDesloc = fecharModalDesloc;
 
   function init(){
     popularAtalhoTecnicos();
-    selecionarChamadoAtivo("");
+    selecionarChamadoAtivo("", null);
     bloquearCamposChamado();
     carregarOuCriarRegistro();
     renderEtapas();
@@ -1242,11 +594,8 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
     atualizarEstadoEncerramento();
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
-  } else {
-    init();
-  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
 })();
 </script>
 </body>
