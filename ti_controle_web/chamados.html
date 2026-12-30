@@ -875,7 +875,9 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
       ida: normPerna(dRaw.ida),
       volta: normPerna(dRaw.volta)
     };
-    item.encerradoDefinitivo = Boolean(
+    var stNorm = String(item.status || "").toLowerCase().trim();
+    var ativoNorm = ["aberto", "despachado", "em_atendimento", "em atendimento", "aguardando", "reaberto"].indexOf(stNorm) !== -1;
+    item.encerradoDefinitivo = ativoNorm ? false : Boolean(
       item.encerradoDefinitivo ||
       (item.status === "concluido" && (item.reaberturasUsadas >= 1 || eventosContados >= MAX_EVENTOS))
     );
@@ -911,6 +913,57 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
       });
     }
     return true;
+  }
+
+  function sincronizarEstadoLegado(c, tecs){
+    var tkDigits = String((c && (c.ticket || c.id)) || "").replace(/\D+/g, "");
+    var st = String((c && c.status) || "").toLowerCase().trim();
+    var ativos = ["aberto", "despachado", "em_atendimento", "em atendimento", "aguardando", "reaberto"];
+    var ehAtivo = ativos.indexOf(st) !== -1;
+
+    if (ehAtivo) {
+      c.encerradoDefinitivo = false;
+      c.travado = false;
+      c.finalizado = false;
+      delete c.encerradoEm;
+    }
+
+    if (tkDigits) {
+      try {
+        var regs = JSON.parse(localStorage.getItem("ti_controle_registros_v3") || "[]");
+        if (Array.isArray(regs)) {
+          var mudou = false;
+          regs = regs.map(function(r){
+            if (String(r.ticket || "").replace(/\D+/g, "") !== tkDigits) return r;
+            mudou = true;
+            var copia = Object.assign({}, r);
+            copia.status = c.status;
+            if (c.volanteNome) copia.tecnico = c.volanteNome;
+            if (ehAtivo) {
+              delete copia.encerradoEm;
+              delete copia.fechamento;
+            }
+            return copia;
+          });
+          if (mudou) {
+            localStorage.setItem("ti_controle_registros_v3", JSON.stringify(regs));
+            if (canal) {
+              try { canal.postMessage({ type: "update", key: "ti_controle_registros_v3", ts: Date.now() }); } catch(e){}
+            }
+          }
+        }
+      } catch(e){}
+    }
+
+    if (Array.isArray(tecs)) {
+      if (ehAtivo && c.volanteId) {
+        tecs.forEach(function(t){
+          if (String(t.id) === String(c.volanteId)) t.chamadoAtivoId = c.id;
+        });
+      } else if (!ehAtivo) {
+        liberarVolanteDeChamado(tecs, c.id);
+      }
+    }
   }
 
   function liberarVolanteDeChamado(tecs, chamadoId){
@@ -1339,8 +1392,11 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     if (c.status === "concluido") return;
 
     registrarEntrada(c, "checkin_rota", "Localização atualizada pelo monitoramento", c.volanteNome || "Sem volante", local);
+    var tecsReabrir = ler(TEC_KEY);
+    sincronizarEstadoLegado(c, tecsReabrir);
     chamados[idx] = normalizarChamado(c);
     gravar(CHAMADOS_KEY, chamados);
+    gravar(TEC_KEY, tecsReabrir);
     render();
   });
 
@@ -1412,6 +1468,7 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
       }
     }
 
+    sincronizarEstadoLegado(c, tecs);
     chamados[idx] = normalizarChamado(c);
     gravar(CHAMADOS_KEY, chamados);
     gravar(TEC_KEY, tecs);
