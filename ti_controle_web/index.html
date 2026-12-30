@@ -25,14 +25,31 @@ input,select,textarea{width:100%;padding:9px 10px;border:1px solid #cbd5e1;borde
 .etapa.done{border-color:#99f6e4;background:#f0fdfa}
 .map-wrap{margin-top:14px;border:1px solid #cbd5e1;border-radius:10px;overflow:hidden;background:#e2e8f0}
 #mapaVolante{width:100%;height:320px}
+.pin-badge{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);font-weight:bold;font-size:11.5px;color:#fff}
+.pin-badge span{transform:rotate(45deg);line-height:1}
+.pin-base{background:#123b66}
+.pin-loja{background:#b45309}
+.pin-evt-conducao{background:#7c3aed}
+.pin-evt-uber{background:#0f172a}
+.pin-evt-proprio{background:#0f766e}
+.pin-evt-default{background:#0284c7}
 .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
 button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:pointer;font-size:13.5px}
 .primary{background:#123b66;color:#fff}
 .teal{background:#0f766e;color:#fff}
 .outline{background:#fff;color:#123b66;border:1px solid #123b66}
+.soft-btn{background:#f5f3ff;color:#5b21b6;border:1px solid #c4b5fd;padding:8px 12px;font-size:12.5px}
 canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;border-radius:8px;background:#fff;touch-action:none}
 .msg{margin-top:10px;font-size:13px;font-weight:bold;color:#0f766e}
 .msg.err{color:#b91c1c}
+input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allowed}
+.encerrar-box{margin-top:14px;padding:14px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;display:none}
+.encerrar-box.show{display:block}
+.encerrar-box h3{margin:0 0 8px;font-size:15px;color:#123b66}
+.status-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.status-pill{border:1.5px solid #cbd5e1;background:#fff;color:#1e293b;padding:8px 14px;border-radius:8px;font-weight:bold;font-size:13px;cursor:pointer}
+.status-pill.active[data-status="solucionado"]{border-color:#0f766e;background:#f0fdfa;color:#0f766e}
+.status-pill.active[data-status="pendente"]{border-color:#b45309;background:#fffbeb;color:#b45309}
 .desloc-card{border:1px solid #cbd5e1;border-left:4px solid #0f766e;border-radius:10px;padding:10px 12px;background:#f8fafc;font-size:12.5px}
 .desloc-card.conducao{border-left-color:#7c3aed}
 .desloc-card.uber{border-left-color:#0f172a}
@@ -41,16 +58,24 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
 /* Modal de deslocamento */
 #modalDeslocamento{position:fixed;inset:0;background:rgba(15,23,42,.62);display:none;align-items:center;justify-content:center;padding:16px;z-index:9999}
 #modalDeslocamento.open{display:flex}
-.md-box{background:#fff;border-radius:14px;max-width:520px;width:100%;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.md-box{background:#fff;border-radius:14px;max-width:540px;width:100%;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.3);max-height:92vh;overflow:auto}
 .md-title{margin:0;font-size:17px;color:#123b66}
 .md-sub{margin:4px 0 14px;font-size:12.5px;color:#475569}
 .md-modes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.md-modes.locked .md-mode-btn:not(.active){opacity:.42;pointer-events:none}
+.md-locked-note{font-size:11.5px;color:#475569;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:7px 10px;margin-bottom:10px;display:none}
 .md-mode-btn{padding:10px 8px;border-radius:8px;border:1.5px solid #cbd5e1;background:#fff;color:#1e293b;font-weight:bold;font-size:12.5px;cursor:pointer}
 .md-mode-btn.active[data-modal="conducao"]{border-color:#7c3aed;background:#f5f3ff;color:#5b21b6}
 .md-mode-btn.active[data-modal="uber"]{border-color:#0f172a;background:#f1f5f9;color:#0f172a}
 .md-mode-btn.active[data-modal="proprio"]{border-color:#0f766e;background:#f0fdfa;color:#0f766e}
 .md-field{margin-bottom:12px}
 .md-hint{font-size:11.5px;color:#64748b;margin-top:4px}
+.md-transit-box{border:1px solid #ddd6fe;background:#faf5ff;border-radius:10px;padding:10px 12px;margin-top:8px}
+.md-transit-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.md-transit-row a{display:inline-block;text-decoration:none;background:#5b21b6;color:#fff;padding:8px 12px;border-radius:8px;font-size:12.5px;font-weight:bold}
+.md-stops{margin-top:8px;display:grid;gap:4px;font-size:11.5px;color:#334155}
+.md-stop-item{background:#fff;border:1px solid #e9d5ff;border-radius:6px;padding:6px 8px;cursor:pointer}
+.md-stop-item:hover{background:#f3e8ff}
 .md-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
 
 /* Área de impressão / PDF */
@@ -122,8 +147,19 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
       <div><label for="obsCampo">Observações técnicas</label><textarea id="obsCampo" rows="3" placeholder="Detalhes do atendimento..."></textarea></div>
       <div>
         <label>Assinatura do responsável na loja</label>
-        <canvas class="sig" id="sigCanvas"></canvas>
+        <canvas class="sig" id="sigCanvas" width="440" height="110"></canvas>
         <div style="margin-top:6px"><button type="button" class="outline" id="btnLimparAss">Limpar assinatura</button></div>
+      </div>
+    </div>
+
+    <div class="encerrar-box" id="blocoEncerramento">
+      <h3>Encerramento do chamado</h3>
+      <div class="status-row" id="statusEncerramento">
+        <button type="button" class="status-pill active" data-status="solucionado">Solucionado</button>
+        <button type="button" class="status-pill" data-status="pendente">Pendente</button>
+      </div>
+      <div class="actions" style="margin-top:6px">
+        <button type="button" class="primary" id="btnEncerrarChamado">Encerrar chamado</button>
       </div>
     </div>
   </section>
@@ -160,6 +196,7 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     <p class="md-sub" id="mdSubtitulo">Trajeto</p>
 
     <label>Meio de locomoção</label>
+    <div class="md-locked-note" id="mdLockedNote"></div>
     <div class="md-modes" id="mdModes">
       <button type="button" class="md-mode-btn active" data-modal="conducao">Condução</button>
       <button type="button" class="md-mode-btn" data-modal="uber">Uber</button>
@@ -168,7 +205,17 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
 
     <div class="md-field" id="mdCampoConducao">
       <label for="mdLinha">Linha / referência (opcional)</label>
-      <input id="mdLinha" placeholder="Ex.: 875A-10 ou Metrô Linha 3">
+      <input id="mdLinha" list="mdLinhasFrequentes" placeholder="Ex.: 875A-10 ou Metrô Linha 3">
+      <datalist id="mdLinhasFrequentes"></datalist>
+
+      <div class="md-transit-box">
+        <div class="md-transit-row">
+          <a id="mdGoogleTransitLink" href="#" target="_blank" rel="noopener noreferrer">Abrir rota de ônibus no Google Maps</a>
+          <button type="button" class="soft-btn" id="mdBuscarPontos">Buscar pontos próximos (OSM)</button>
+        </div>
+        <div class="md-hint" id="mdTransitResumo">Rota de transporte público calculada entre origem e destino do trajeto.</div>
+        <div class="md-stops" id="mdListaPontos"></div>
+      </div>
     </div>
 
     <div class="md-field" id="mdBlocoValor" style="display:none">
@@ -191,7 +238,9 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
   var TEC_KEY = "ti_controle_tecnicos_v4";
   var BASES_KEY = "ti_controle_bases_v4";
   var LOJAS_KEY = "ti_controle_lojas_v4";
+  var COORDS_KEY = "ti_controle_coords_v4";
   var REG_KEY = "ti_controle_registros_v3";
+  var ROTAS_FREQ_KEY = "ti_controle_linhas_freq_v4";
   var SEL_TEC_ID_KEY = "ti_controle_volante_selecionado_id_v4";
   var SEL_TEC_NOME_KEY = "ti_controle_volante_selecionado_nome_v4";
   var MAX_ETAPAS = 12;
@@ -218,6 +267,7 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
   var registroAtual = null;
   var mapa = null;
   var camadaMapa = null;
+  var statusEncerramentoSelecionado = "solucionado";
 
   function $(id){ return document.getElementById(id); }
   function esc(s){
@@ -292,20 +342,142 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     var arr = lerJson(CHAMADOS_KEY, []);
     return Array.isArray(arr) ? arr : [];
   }
-
   function obterTecnicos(){
     var arr = lerJson(TEC_KEY, []);
     return Array.isArray(arr) ? arr : [];
   }
-
   function obterLojas(){
     var arr = lerJson(LOJAS_KEY, []);
     return Array.isArray(arr) ? arr : [];
   }
-
   function obterBases(){
     var arr = lerJson(BASES_KEY, []);
     return Array.isArray(arr) ? arr : [];
+  }
+
+  function chaveRotaFrequente(perna){
+    var base = (($("baseNome") && $("baseNome").value) || "Base").trim();
+    var loja = (($("lojaNome") && $("lojaNome").value) || "Loja").trim();
+    return (perna === "volta") ? (loja + " -> " + base) : (base + " -> " + loja);
+  }
+
+  function atualizarDatalistLinhas(perna){
+    var dl = $("mdLinhasFrequentes");
+    if (!dl) return;
+    var mapaFreq = lerJson(ROTAS_FREQ_KEY, {});
+    var chave = chaveRotaFrequente(perna);
+    var lista = [];
+    if (mapaFreq && typeof mapaFreq === "object") {
+      if (Array.isArray(mapaFreq[chave])) lista = lista.concat(mapaFreq[chave]);
+      Object.keys(mapaFreq).forEach(function(k){
+        if (Array.isArray(mapaFreq[k])) {
+          mapaFreq[k].forEach(function(item){
+            if (lista.indexOf(item) === -1) lista.push(item);
+          });
+        }
+      });
+    }
+    dl.innerHTML = lista.slice(0, 12).map(function(v){
+      return '<option value="' + esc(v) + '"></option>';
+    }).join("");
+  }
+
+  function salvarLinhaFrequente(perna, linha){
+    var limpo = String(linha || "").trim();
+    if (!limpo) return;
+    var mapaFreq = lerJson(ROTAS_FREQ_KEY, {});
+    if (!mapaFreq || typeof mapaFreq !== "object") mapaFreq = {};
+    var chave = chaveRotaFrequente(perna);
+    var arr = Array.isArray(mapaFreq[chave]) ? mapaFreq[chave].slice() : [];
+    arr = [limpo].concat(arr.filter(function(x){ return x !== limpo; })).slice(0, 6);
+    mapaFreq[chave] = arr;
+    gravarJson(ROTAS_FREQ_KEY, mapaFreq);
+  }
+
+  function resolverCoord(nome){
+    var coords = lerJson(COORDS_KEY, {});
+    var limpo = String(nome || "").trim();
+    if (coords && coords[limpo] && typeof coords[limpo].lat === "number" && typeof coords[limpo].lng === "number") {
+      return coords[limpo];
+    }
+    var lojas = obterLojas();
+    var loja = lojas.find(function(l){ return String(l.nome || "").toLowerCase() === limpo.toLowerCase(); });
+    if (loja && typeof loja.lat === "number" && typeof loja.lng === "number") return { lat: loja.lat, lng: loja.lng };
+    var bases = obterBases();
+    var base = bases.find(function(b){ return String(b.nome || "").toLowerCase() === limpo.toLowerCase(); });
+    if (base && typeof base.lat === "number" && typeof base.lng === "number") return { lat: base.lat, lng: base.lng };
+    return null;
+  }
+
+  function atualizarLinkGoogleTransit(perna){
+    var link = $("mdGoogleTransitLink");
+    if (!link) return;
+    var base = (($("baseNome") && $("baseNome").value) || "Base").trim();
+    var loja = (($("lojaNome") && $("lojaNome").value) || "Loja").trim();
+    var origem = (perna === "volta") ? loja : base;
+    var destino = (perna === "volta") ? base : loja;
+    var cOrig = resolverCoord(origem);
+    var cDest = resolverCoord(destino);
+
+    var origParam = cOrig ? (cOrig.lat + "," + cOrig.lng) : (origem + ", São Paulo, SP");
+    var destParam = cDest ? (cDest.lat + "," + cDest.lng) : (destino + ", São Paulo, SP");
+    link.href = "https://www.google.com/maps/dir/?api=1" +
+      "&origin=" + encodeURIComponent(origParam) +
+      "&destination=" + encodeURIComponent(destParam) +
+      "&travelmode=transit";
+
+    var mapaFreq = lerJson(ROTAS_FREQ_KEY, {});
+    var chave = chaveRotaFrequente(perna);
+    var salvos = (mapaFreq && Array.isArray(mapaFreq[chave])) ? mapaFreq[chave] : [];
+    var dicaFreq = salvos.length ? (" Linhas já usadas neste trajeto: " + salvos.join(", ") + ".") : "";
+    setTextoSeguro(
+      "mdTransitResumo",
+      "Origem: " + origem + " → Destino: " + destino + ". O Google Maps calcula baldeações e linhas de ônibus/metrô." + dicaFreq
+    );
+  }
+
+  function buscarPontosProximosOsm(perna){
+    var box = $("mdListaPontos");
+    if (!box) return;
+    var base = (($("baseNome") && $("baseNome").value) || "Base").trim();
+    var loja = (($("lojaNome") && $("lojaNome").value) || "Loja").trim();
+    var origem = (perna === "volta") ? loja : base;
+    var coord = resolverCoord(origem);
+    if (!coord) {
+      box.innerHTML = '<div class="md-stop-item">Sem coordenadas cadastradas para "' + esc(origem) + '". Use o botão do Google Maps para ver todas as linhas e baldeações.</div>';
+      return;
+    }
+    box.innerHTML = '<div class="md-stop-item">Buscando paradas próximas a ' + esc(origem) + '...</div>';
+    var raio = 550;
+    var query = '[out:json][timeout:10];(node["highway"="bus_stop"](around:' + raio + ',' + coord.lat + ',' + coord.lng + ');node["railway"="station"](around:' + raio + ',' + coord.lat + ',' + coord.lng + '););out body 12;';
+    fetch("https://overpass-api.de/api/interpreter", {
+      method: "POST",
+      body: query
+    })
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        var els = (data && Array.isArray(data.elements)) ? data.elements : [];
+        if (!els.length) {
+          box.innerHTML = '<div class="md-stop-item">Nenhuma parada OSM encontrada num raio de 550m. Abra o Google Maps para ver o itinerário completo.</div>';
+          return;
+        }
+        box.innerHTML = els.slice(0, 8).map(function(el){
+          var tags = el.tags || {};
+          var nome = tags.name || "Ponto de ônibus";
+          var linhas = tags.route_ref || tags.ref || "";
+          var texto = nome + (linhas ? " [linhas OSM: " + linhas + "]" : " (sem linha no OSM — confira no Google Maps)");
+          return '<div class="md-stop-item" data-sug="' + esc(linhas || nome) + '">' + esc(texto) + '</div>';
+        }).join("");
+        box.querySelectorAll(".md-stop-item[data-sug]").forEach(function(item){
+          item.addEventListener("click", function(){
+            var inp = $("mdLinha");
+            if (inp) inp.value = item.getAttribute("data-sug") || "";
+          });
+        });
+      })
+      .catch(function(){
+        box.innerHTML = '<div class="md-stop-item">Não foi possível consultar o OSM agora. Use "Abrir rota de ônibus no Google Maps".</div>';
+      });
   }
 
   function popularAtalhoTecnicos(){
@@ -325,7 +497,7 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     });
     sel.innerHTML = html;
 
-    if (salvoId && sel.querySelector('option[value="' + salvoId.replace(/"/g, '\"') + '"]')) {
+    if (salvoId && sel.querySelector('option[value="' + salvoId.replace(/"/g, '"') + '"]')) {
       sel.value = salvoId;
     } else if (salvoNome) {
       for (var i = 0; i < sel.options.length; i++) {
@@ -380,6 +552,50 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     return ch;
   }
 
+  function bloquearCamposChamado(){
+    var temChamado = Boolean(selecionarChamadoAtivo(($("ticketNum") && $("ticketNum").value) || ""));
+    ["ticketNum", "tecnicoNome", "baseNome", "lojaNome"].forEach(function(id){
+      var el = $(id);
+      if (!el) return;
+      var temValor = Boolean(el.value && el.value.trim());
+      var travar = temChamado && temValor;
+      el.readOnly = travar;
+      el.setAttribute("aria-readonly", travar ? "true" : "false");
+    });
+    var selTec = $("atalhoTec");
+    if (selTec && temChamado && $("tecnicoNome") && $("tecnicoNome").value.trim()) {
+      selTec.disabled = true;
+    }
+  }
+
+  function atualizarEstadoEncerramento(){
+    var evs = (registroAtual && registroAtual.eventos) || [];
+    var chamado = selecionarChamadoAtivo(($("ticketNum") && $("ticketNum").value) || "");
+    var jaEncerrado = Boolean(chamado && (chamado.status === "concluido" || chamado.status === "solucionado" || chamado.status === "pendente"));
+    var atingiuLimite = evs.length >= MAX_ETAPAS || jaEncerrado;
+
+    var btnReg = $("btnRegistrarEtapa");
+    if (btnReg) {
+      btnReg.disabled = atingiuLimite;
+      btnReg.style.opacity = atingiuLimite ? ".55" : "1";
+      btnReg.textContent = jaEncerrado
+        ? "Chamado encerrado"
+        : (evs.length >= MAX_ETAPAS ? "Limite de etapas atingido (12/12)" : "Registrar próxima etapa (GPS)");
+    }
+
+    var bloco = $("blocoEncerramento");
+    if (bloco) {
+      var mostrarEnc = evs.length >= 6 || jaEncerrado;
+      bloco.classList.toggle("show", mostrarEnc);
+    }
+
+    var btnEnc = $("btnEncerrarChamado");
+    if (btnEnc) {
+      btnEnc.disabled = jaEncerrado;
+      btnEnc.textContent = jaEncerrado ? "Chamado encerrado" : "Encerrar chamado";
+    }
+  }
+
   function carregarOuCriarRegistro(){
     var ticket = ($("ticketNum").value || "").trim() || "SEM_TICKET";
     var regs = lerJson(REG_KEY, []);
@@ -415,7 +631,6 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     else regs.push(registroAtual);
     gravarJson(REG_KEY, regs);
 
-    // Espelha deslocamentos no chamado correspondente
     var chamados = obterChamados();
     var cIdx = chamados.findIndex(function(c){
       return String(c.ticket || c.id || "") === registroAtual.ticket;
@@ -428,16 +643,42 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
   }
 
   function atualizarBotoesModalDesloc(){
+    var cfg = estadoPendenteDesloc || {};
+    var travar = Boolean(cfg.travarModal);
+    var modesEl = $("mdModes");
+    var noteEl = $("mdLockedNote");
     var btns = document.querySelectorAll("#mdModes .md-mode-btn");
     btns.forEach(function(b){
       var m = b.getAttribute("data-modal");
-      b.disabled = false;
-      b.style.pointerEvents = "auto";
-      b.style.opacity = "1";
-      b.classList.toggle("active", m === modalSelecionado);
+      var isActive = (m === modalSelecionado);
+      b.classList.toggle("active", isActive);
+      if (travar) {
+        b.disabled = !isActive;
+        b.style.pointerEvents = isActive ? "auto" : "none";
+        b.style.opacity = isActive ? "1" : ".42";
+      } else {
+        b.disabled = false;
+        b.style.pointerEvents = "auto";
+        b.style.opacity = "1";
+      }
     });
+    if (modesEl) modesEl.classList.toggle("locked", travar);
+    if (noteEl) {
+      if (travar) {
+        noteEl.style.display = "block";
+        noteEl.textContent = "Definido na saída: " + labelPorModal(modalSelecionado) + ". Informe apenas o valor gasto para concluir.";
+      } else {
+        noteEl.style.display = "none";
+        noteEl.textContent = "";
+      }
+    }
     var campoCond = $("mdCampoConducao");
     if (campoCond) campoCond.style.display = (modalSelecionado === "conducao") ? "block" : "none";
+    if (modalSelecionado === "conducao") {
+      var perna = cfg.perna || "ida";
+      atualizarDatalistLinhas(perna);
+      atualizarLinkGoogleTransit(perna);
+    }
   }
 
   function abrirModalDesloc(cfg){
@@ -447,11 +688,12 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     var pernaAtual = (registroAtual && registroAtual.deslocamentos && cfg && cfg.perna)
       ? registroAtual.deslocamentos[cfg.perna]
       : null;
-    modalSelecionado = (pernaAtual && pernaAtual.modal) || "conducao";
+    modalSelecionado = (cfg && cfg.modalInicial) || (pernaAtual && pernaAtual.modal) || "conducao";
 
     setTextoSeguro("mdTitulo", (cfg && cfg.titulo) || "Meio de locomoção");
     setTextoSeguro("mdSubtitulo", (cfg && cfg.descricao) || "Trajeto");
     if ($("mdLinha")) $("mdLinha").value = (pernaAtual && pernaAtual.linhaConducao) || "";
+    if ($("mdListaPontos")) $("mdListaPontos").innerHTML = "";
 
     var blocoValor = $("mdBlocoValor");
     var mostrarValor = Boolean(cfg && cfg.modo === "chegada");
@@ -528,6 +770,16 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     }).join("");
   }
 
+  function criarIconeBandeira(rotulo, classeExtra){
+    return L.divIcon({
+      className: "",
+      html: '<div class="pin-badge ' + classeExtra + '"><span>' + esc(rotulo) + '</span></div>',
+      iconSize: [26, 26],
+      iconAnchor: [13, 24],
+      popupAnchor: [0, -22]
+    });
+  }
+
   function renderMapa(){
     if (typeof L === "undefined") return;
     if (!mapa) {
@@ -539,22 +791,62 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
       camadaMapa = L.layerGroup().addTo(mapa);
     }
     camadaMapa.clearLayers();
+
+    var baseNome = (($("baseNome") && $("baseNome").value) || "Base").trim();
+    var lojaNome = (($("lojaNome") && $("lojaNome").value) || "Loja").trim();
+    var cBase = resolverCoord(baseNome);
+    var cLoja = resolverCoord(lojaNome);
+
+    var boundsPts = [];
+
+    if (cBase && typeof cBase.lat === "number" && typeof cBase.lng === "number") {
+      var llB = [cBase.lat, cBase.lng];
+      boundsPts.push(llB);
+      L.marker(llB, { icon: criarIconeBandeira("B", "pin-base"), zIndexOffset: 500 })
+        .addTo(camadaMapa)
+        .bindPopup("<b>Base (B)</b>: " + esc(baseNome));
+    }
+
+    if (cLoja && typeof cLoja.lat === "number" && typeof cLoja.lng === "number") {
+      var llL = [cLoja.lat, cLoja.lng];
+      boundsPts.push(llL);
+      L.marker(llL, { icon: criarIconeBandeira("L", "pin-loja"), zIndexOffset: 500 })
+        .addTo(camadaMapa)
+        .bindPopup("<b>Loja (L)</b>: " + esc(lojaNome));
+    }
+
     var evs = (registroAtual && registroAtual.eventos) || [];
+    var desc = (registroAtual && registroAtual.deslocamentos) || {};
     var pts = [];
+
     evs.forEach(function(e, idx){
       if (typeof e.latitude === "number" && typeof e.longitude === "number") {
         var ll = [e.latitude, e.longitude];
         pts.push(ll);
-        L.circleMarker(ll, { radius: 7, color: "#fff", weight: 2, fillColor: "#123b66", fillOpacity: 1 })
+        boundsPts.push(ll);
+
+        var num = e.numero || (idx + 1);
+        var perna = (num <= 4 || (num >= 7 && num <= 10)) ? desc.ida : desc.volta;
+        var modal = (perna && perna.modal) || "";
+        var clsEvt = modal === "conducao" ? "pin-evt-conducao"
+          : (modal === "uber" ? "pin-evt-uber"
+          : (modal === "proprio" ? "pin-evt-proprio" : "pin-evt-default"));
+
+        L.marker(ll, { icon: criarIconeBandeira(String(num), clsEvt), zIndexOffset: 600 + num })
           .addTo(camadaMapa)
-          .bindPopup("#" + (idx + 1) + " " + esc(e.etapa || ""));
+          .bindPopup("<b>#" + num + "</b> " + esc(e.etapa || "") + "<br>" + esc(e.local || "") + " • " + esc(e.dataHora || ""));
       }
     });
+
     if (pts.length >= 2) {
-      L.polyline(pts, { color: "#0f766e", weight: 4 }).addTo(camadaMapa);
-      mapa.fitBounds(L.latLngBounds(pts).pad(0.25), { maxZoom: 16 });
-    } else if (pts.length === 1) {
-      mapa.setView(pts[0], 15);
+      var corLinha = (desc.ida && desc.ida.corRota) || "#0f766e";
+      L.polyline(pts, { color: corLinha, weight: 4 }).addTo(camadaMapa);
+    }
+
+    if (boundsPts.length >= 2) {
+      mapa.fitBounds(L.latLngBounds(boundsPts).pad(0.25), { maxZoom: 16 });
+    } else if (boundsPts.length === 1) {
+      mapa.setView(boundsPts[0], 15);
     }
   }
 
@@ -594,6 +886,9 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
       p.modal = dadosDesloc.modal || p.modal || "conducao";
       p.corRota = corPorModal(p.modal);
       p.linhaConducao = dadosDesloc.linhaConducao || "";
+      if (p.modal === "conducao" && p.linhaConducao) {
+        salvarLinhaFrequente(dadosDesloc.perna, p.linhaConducao);
+      }
       if (dadosDesloc.tipo === "saida") {
         p.saidaEm = agoraBr();
       } else if (dadosDesloc.tipo === "chegada") {
@@ -607,6 +902,7 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     renderEtapas();
     renderResumoDeslocamentos();
     renderMapa();
+    atualizarEstadoEncerramento();
     setTextoSeguro("msg", "Etapa #" + numEtapa + " (" + nomeEtapa + ") registrada com sucesso.");
   }
 
@@ -639,20 +935,27 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
       }
       if (prox === 2 || prox === 8) {
         var idaAtual = registroAtual.deslocamentos.ida || {};
-        var est = (idaAtual.modal === "proprio") ? Number((idaAtual.distanciaKm || 0) * TAXA_PROPRIO_KM) : 0;
+        var modalIda = idaAtual.modal || "conducao";
+        var travarIda = Boolean(idaAtual.modal);
+        var est = (modalIda === "proprio") ? Number((idaAtual.distanciaKm || 0) * TAXA_PROPRIO_KM) : 0;
+        var dicaIda = modalIda === "proprio"
+          ? "Estimativa veículo próprio: R$ 1,20/km."
+          : (modalIda === "uber" ? "Informe o valor final da corrida de Uber." : "Informe o valor gasto com condução (passagem/integração).");
         abrirModalDesloc({
           perna: "ida",
           modo: "chegada",
-          titulo: "Chegada na loja — confirmar valor da ida",
-          descricao: "Trajeto: Base → Loja",
+          modalInicial: modalIda,
+          travarModal: travarIda,
+          titulo: "Chegada na loja — valor da ida (" + labelPorModal(modalIda) + ")",
+          descricao: "Trajeto: Base → Loja" + (idaAtual.linhaConducao ? (" • Linha: " + idaAtual.linhaConducao) : ""),
           valorEstimado: est,
-          dicaValor: idaAtual.modal === "proprio" ? "Estimativa veículo próprio: R$ 1,20/km." : "",
+          dicaValor: dicaIda,
           onConfirm: function(res){
             concluirRegistroEtapa(prox, nomeEtapa, gps, {
               perna: "ida",
               tipo: "chegada",
-              modal: res.modal,
-              linhaConducao: res.linhaConducao,
+              modal: modalIda,
+              linhaConducao: idaAtual.linhaConducao || res.linhaConducao,
               valorGasto: res.valorGasto
             });
           }
@@ -678,20 +981,27 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
       }
       if (prox === 6 || prox === 12) {
         var voltaAtual = registroAtual.deslocamentos.volta || {};
-        var estV = (voltaAtual.modal === "proprio") ? Number((voltaAtual.distanciaKm || 0) * TAXA_PROPRIO_KM) : 0;
+        var modalVolta = voltaAtual.modal || "conducao";
+        var travarVolta = Boolean(voltaAtual.modal);
+        var estV = (modalVolta === "proprio") ? Number((voltaAtual.distanciaKm || 0) * TAXA_PROPRIO_KM) : 0;
+        var dicaVolta = modalVolta === "proprio"
+          ? "Estimativa veículo próprio: R$ 1,20/km."
+          : (modalVolta === "uber" ? "Informe o valor final da corrida de Uber." : "Informe o valor gasto com condução (passagem/integração).");
         abrirModalDesloc({
           perna: "volta",
           modo: "chegada",
-          titulo: "Chegada à base — confirmar valor da volta",
-          descricao: "Trajeto: Loja → Base",
+          modalInicial: modalVolta,
+          travarModal: travarVolta,
+          titulo: "Chegada à base — valor da volta (" + labelPorModal(modalVolta) + ")",
+          descricao: "Trajeto: Loja → Base" + (voltaAtual.linhaConducao ? (" • Linha: " + voltaAtual.linhaConducao) : ""),
           valorEstimado: estV,
-          dicaValor: voltaAtual.modal === "proprio" ? "Estimativa veículo próprio: R$ 1,20/km." : "",
+          dicaValor: dicaVolta,
           onConfirm: function(res){
             concluirRegistroEtapa(prox, nomeEtapa, gps, {
               perna: "volta",
               tipo: "chegada",
-              modal: res.modal,
-              linhaConducao: res.linhaConducao,
+              modal: modalVolta,
+              linhaConducao: voltaAtual.linhaConducao || res.linhaConducao,
               valorGasto: res.valorGasto
             });
           }
@@ -706,10 +1016,18 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
   document.querySelectorAll("#mdModes .md-mode-btn").forEach(function(btn){
     btn.addEventListener("click", function(e){
       e.preventDefault();
+      if (estadoPendenteDesloc && estadoPendenteDesloc.travarModal) return;
       modalSelecionado = btn.getAttribute("data-modal") || "conducao";
       atualizarBotoesModalDesloc();
     });
   });
+
+  if ($("mdBuscarPontos")) {
+    $("mdBuscarPontos").addEventListener("click", function(){
+      var perna = (estadoPendenteDesloc && estadoPendenteDesloc.perna) || "ida";
+      buscarPontosProximosOsm(perna);
+    });
+  }
 
   if ($("mdCancelar")) {
     $("mdCancelar").addEventListener("click", function(){
@@ -760,25 +1078,107 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
     $("btnRegistrarEtapa").addEventListener("click", registrarProximaEtapa);
   }
 
-  // Assinatura
+  document.querySelectorAll("#statusEncerramento .status-pill").forEach(function(pill){
+    pill.addEventListener("click", function(){
+      statusEncerramentoSelecionado = pill.getAttribute("data-status") || "solucionado";
+      document.querySelectorAll("#statusEncerramento .status-pill").forEach(function(p){
+        p.classList.toggle("active", p === pill);
+      });
+    });
+  });
+
+  if ($("btnEncerrarChamado")) {
+    $("btnEncerrarChamado").addEventListener("click", function(){
+      var ticket = (($("ticketNum") && $("ticketNum").value) || "").trim();
+      var chamados = obterChamados();
+      var idx = chamados.findIndex(function(c){
+        return String(c.ticket || c.id || "") === ticket;
+      });
+      if (idx !== -1) {
+        chamados[idx].status = statusEncerramentoSelecionado;
+        chamados[idx].encerradoEm = agoraBr();
+        gravarJson(CHAMADOS_KEY, chamados);
+      }
+      salvarRegistroAtual();
+      selecionarChamadoAtivo(ticket);
+      atualizarEstadoEncerramento();
+      setTextoSeguro("msg", "Chamado #" + ticket + " encerrado como " + statusEncerramentoSelecionado.toUpperCase() + ".");
+    });
+  }
+
+  // Assinatura (com escala exata entre CSS rect e buffer interno + DPR)
   var canvas = $("sigCanvas");
   var ctx = canvas ? canvas.getContext("2d") : null;
   var desenhando = false;
-  function posCanvas(e){
+  function ajustarResolucaoAssinatura(){
+    if (!canvas || !ctx) return;
     var r = canvas.getBoundingClientRect();
-    var p = e.touches ? e.touches[0] : e;
-    return { x: p.clientX - r.left, y: p.clientY - r.top };
-  }
-  if (canvas && ctx) {
+    var w = Math.max(200, Math.round(r.width || 440));
+    var h = Math.max(80, Math.round(r.height || 110));
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var targetW = Math.round(w * dpr);
+    var targetH = Math.round(h * dpr);
+    if (canvas.width === targetW && canvas.height === targetH) return;
+    var snapshot = null;
+    try {
+      if (canvas.width > 0 && canvas.height > 0) snapshot = canvas.toDataURL("image/png");
+    } catch(e){}
+    canvas.width = targetW;
+    canvas.height = targetH;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.lineWidth = 2.2;
     ctx.lineCap = "round";
+    ctx.lineJoin = "round";
     ctx.strokeStyle = "#123b66";
-    canvas.addEventListener("pointerdown", function(e){ desenhando = true; var p = posCanvas(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); });
-    canvas.addEventListener("pointermove", function(e){ if (!desenhando) return; var p = posCanvas(e); ctx.lineTo(p.x, p.y); ctx.stroke(); });
-    window.addEventListener("pointerup", function(){ desenhando = false; });
+    if (snapshot) {
+      var img = new Image();
+      img.onload = function(){ ctx.drawImage(img, 0, 0, w, h); };
+      img.src = snapshot;
+    }
+  }
+  function posCanvas(e){
+    var r = canvas.getBoundingClientRect();
+    var p = (e.touches && e.touches[0]) ? e.touches[0] : e;
+    var scaleX = (r.width > 0) ? ((canvas.width / (Math.min(window.devicePixelRatio || 1, 2))) / r.width) : 1;
+    var scaleY = (r.height > 0) ? ((canvas.height / (Math.min(window.devicePixelRatio || 1, 2))) / r.height) : 1;
+    return {
+      x: (p.clientX - r.left) * scaleX,
+      y: (p.clientY - r.top) * scaleY
+    };
+  }
+  if (canvas && ctx) {
+    ajustarResolucaoAssinatura();
+    window.addEventListener("resize", ajustarResolucaoAssinatura);
+    canvas.addEventListener("pointerdown", function(e){
+      e.preventDefault();
+      ajustarResolucaoAssinatura();
+      if (canvas.setPointerCapture && e.pointerId != null) {
+        try { canvas.setPointerCapture(e.pointerId); } catch(_){}
+      }
+      desenhando = true;
+      var p = posCanvas(e);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+    });
+    canvas.addEventListener("pointermove", function(e){
+      if (!desenhando) return;
+      e.preventDefault();
+      var p = posCanvas(e);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+    });
+    function pararAssinatura(){ desenhando = false; }
+    canvas.addEventListener("pointerup", pararAssinatura);
+    canvas.addEventListener("pointercancel", pararAssinatura);
+    window.addEventListener("pointerup", pararAssinatura);
   }
   if ($("btnLimparAss") && ctx && canvas) {
-    $("btnLimparAss").addEventListener("click", function(){ ctx.clearRect(0, 0, canvas.width, canvas.height); });
+    $("btnLimparAss").addEventListener("click", function(){
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.restore();
+    });
   }
 
   if ($("btnExportarPdf")) {
@@ -822,10 +1222,12 @@ canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;bor
   function init(){
     popularAtalhoTecnicos();
     selecionarChamadoAtivo("");
+    bloquearCamposChamado();
     carregarOuCriarRegistro();
     renderEtapas();
     renderResumoDeslocamentos();
     renderMapa();
+    atualizarEstadoEncerramento();
   }
 
   if (document.readyState === "loading") {
