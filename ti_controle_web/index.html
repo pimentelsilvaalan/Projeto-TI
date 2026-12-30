@@ -29,9 +29,6 @@ input,select,textarea{width:100%;padding:9px 10px;border:1px solid #cbd5e1;borde
 .pin-badge span{transform:rotate(45deg);line-height:1}
 .pin-base{background:#123b66}
 .pin-loja{background:#b45309}
-.pin-evt-conducao{background:#7c3aed}
-.pin-evt-uber{background:#0f172a}
-.pin-evt-proprio{background:#0f766e}
 .pin-evt-default{background:#0284c7}
 .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
 button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:pointer;font-size:13.5px}
@@ -39,7 +36,7 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
 .teal{background:#0f766e;color:#fff}
 .outline{background:#fff;color:#123b66;border:1px solid #123b66}
 .soft-btn{background:#f5f3ff;color:#5b21b6;border:1px solid #c4b5fd;padding:8px 12px;font-size:12.5px}
-canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;border-radius:8px;background:#fff;touch-action:none}
+canvas.sig{width:100%;max-width:440px;height:110px;border:1px dashed #94a3b8;border-radius:8px;background:#fff;touch-action:none;cursor:crosshair}
 .msg{margin-top:10px;font-size:13px;font-weight:bold;color:#0f766e}
 .msg.err{color:#b91c1c}
 input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allowed}
@@ -55,7 +52,12 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
 .desloc-card.uber{border-left-color:#0f172a}
 .desloc-card.proprio{border-left-color:#0f766e}
 
-/* Modal de deslocamento */
+.evid-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-top:8px}
+.evid-item{position:relative;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;background:#f8fafc}
+.evid-item img{display:block;width:100%;height:88px;object-fit:cover}
+.evid-rm{position:absolute;top:4px;right:4px;background:rgba(15,23,42,.8);color:#fff;border:0;border-radius:999px;width:22px;height:22px;font-size:12px;line-height:1;padding:0;cursor:pointer}
+.evid-cap{padding:4px 6px;font-size:10.5px;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
 #modalDeslocamento{position:fixed;inset:0;background:rgba(15,23,42,.62);display:none;align-items:center;justify-content:center;padding:16px;z-index:9999}
 #modalDeslocamento.open{display:flex}
 .md-box{background:#fff;border-radius:14px;max-width:540px;width:100%;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.3);max-height:92vh;overflow:auto}
@@ -122,11 +124,17 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
     </div>
 
     <div class="grid" style="margin-top:14px">
-      <div><label for="obsCampo">Observações técnicas</label><textarea id="obsCampo" rows="3" placeholder="Detalhes do atendimento..."></textarea></div>
+      <div><label for="obsCampo">Observações técnicas</label><textarea id="obsCampo" rows="4" placeholder="Detalhes do atendimento..."></textarea></div>
       <div>
         <label>Assinatura do responsável na loja</label>
         <canvas class="sig" id="sigCanvas" width="440" height="110"></canvas>
         <div style="margin-top:6px"><button type="button" class="outline" id="btnLimparAss">Limpar assinatura</button></div>
+      </div>
+      <div>
+        <label for="inputEvidencias">Fotos do atendimento (opcional)</label>
+        <input id="inputEvidencias" type="file" accept="image/*" capture="environment" multiple>
+        <div class="md-hint">Pode enviar 1 foto (ex.: equipamento funcionando) ou várias.</div>
+        <div class="evid-grid" id="listaEvidencias"></div>
       </div>
     </div>
 
@@ -143,12 +151,10 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
   </section>
 </div>
 
-<!-- Modal de locomoção Ida / Volta -->
 <div id="modalDeslocamento" aria-hidden="true">
   <div class="md-box" role="dialog" aria-modal="true" aria-labelledby="mdTitulo">
     <h3 class="md-title" id="mdTitulo">Meio de locomoção</h3>
     <p class="md-sub" id="mdSubtitulo">Trajeto</p>
-
     <label>Meio de locomoção</label>
     <div class="md-locked-note" id="mdLockedNote"></div>
     <div class="md-modes" id="mdModes">
@@ -156,12 +162,10 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
       <button type="button" class="md-mode-btn" data-modal="uber">Uber</button>
       <button type="button" class="md-mode-btn" data-modal="proprio">Veículo próprio</button>
     </div>
-
     <div class="md-field" id="mdCampoConducao">
       <label for="mdLinha">Linha / referência (opcional)</label>
       <input id="mdLinha" list="mdLinhasFrequentes" placeholder="Ex.: 875A-10 ou Metrô Linha 3">
       <datalist id="mdLinhasFrequentes"></datalist>
-
       <div class="md-transit-box">
         <div class="md-transit-row">
           <a id="mdGoogleTransitLink" href="#" target="_blank" rel="noopener noreferrer">Abrir rota de ônibus no Google Maps</a>
@@ -171,13 +175,11 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
         <div class="md-stops" id="mdListaPontos"></div>
       </div>
     </div>
-
     <div class="md-field" id="mdBlocoValor" style="display:none">
       <label for="mdValor">Valor gasto (R$)</label>
       <input id="mdValor" type="number" step="0.01" min="0" placeholder="0.00">
       <div class="md-hint" id="mdDicaValor"></div>
     </div>
-
     <div class="md-actions">
       <button type="button" class="outline" id="mdCancelar">Cancelar</button>
       <button type="button" class="primary" id="mdConfirmar">Confirmar</button>
@@ -199,7 +201,7 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
   var SEL_TEC_NOME_KEY = "ti_controle_volante_selecionado_nome_v4";
   var MAX_ETAPAS = 12;
   var CICLO_ETAPAS = 6;
-  var TAXA_PROPRIO_KM = 1.20;
+  var MAX_FOTOS = 6;
 
   var ETAPAS_PADRAO = [
     "Saída da base", "Chegada na loja", "Início do atendimento", "Final do atendimento",
@@ -216,6 +218,7 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
   var camadaMapa = null;
   var statusEncerramentoSelecionado = "solucionado";
   var tecnicoAtivoFiltro = null;
+  var evidenciasAtuais = [];
 
   function $(id){ return document.getElementById(id); }
   function esc(s){
@@ -265,6 +268,7 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
     r.eventos = Array.isArray(r.eventos) ? r.eventos.slice() : [];
     var d = (r.deslocamentos && typeof r.deslocamentos === "object") ? r.deslocamentos : {};
     r.deslocamentos = { ida: normalizarPerna(d.ida), volta: normalizarPerna(d.volta) };
+    r.fotosEvidencia = Array.isArray(r.fotosEvidencia) ? r.fotosEvidencia.slice() : [];
     return r;
   }
 
@@ -511,6 +515,56 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
     }
   }
 
+  function renderEvidencias(){
+    var box = $("listaEvidencias");
+    if (!box) return;
+    if (!evidenciasAtuais.length) {
+      box.innerHTML = "";
+      return;
+    }
+    box.innerHTML = evidenciasAtuais.map(function(f, idx){
+      return '<div class="evid-item">' +
+        '<img src="' + esc(f.dataUrl || "") + '" alt="' + esc(f.nome || "Evidência") + '">' +
+        '<button type="button" class="evid-rm" data-idx="' + idx + '" title="Remover foto">×</button>' +
+        '<div class="evid-cap">' + esc(f.nome || "foto.jpg") + '</div>' +
+      '</div>';
+    }).join("");
+    box.querySelectorAll(".evid-rm").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        var i = Number(btn.getAttribute("data-idx"));
+        evidenciasAtuais.splice(i, 1);
+        renderEvidencias();
+        salvarRegistroAtual();
+      });
+    });
+  }
+
+  function comprimirImagem(file, cb){
+    var reader = new FileReader();
+    reader.onload = function(){
+      var img = new Image();
+      img.onload = function(){
+        var maxDim = 1280;
+        var w = img.width, h = img.height;
+        if (w > maxDim || h > maxDim) {
+          if (w >= h) { h = Math.round(h * maxDim / w); w = maxDim; }
+          else { w = Math.round(w * maxDim / h); h = maxDim; }
+        }
+        var c = document.createElement("canvas");
+        c.width = w; c.height = h;
+        var cctx = c.getContext("2d");
+        cctx.drawImage(img, 0, 0, w, h);
+        cb({
+          nome: file.name || "evidencia.jpg",
+          dataUrl: c.toDataURL("image/jpeg", 0.82),
+          enviadoEm: agoraBr()
+        });
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
   function carregarOuCriarRegistro(){
     var ticket = ($("ticketNum").value || "").trim() || "SEM_TICKET";
     var regs = lerJson(REG_KEY, []);
@@ -524,9 +578,12 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
         tecnico: ($("tecnicoNome").value || "").trim(),
         base: ($("baseNome").value || "").trim() || "Matriz",
         loja: ($("lojaNome").value || "").trim(),
-        eventos: [], deslocamentos: { ida: {}, volta: {} }
+        eventos: [], deslocamentos: { ida: {}, volta: {} }, fotosEvidencia: []
       });
     }
+    evidenciasAtuais = registroAtual.fotosEvidencia.slice();
+    if ($("obsCampo")) $("obsCampo").value = registroAtual.obsCampo || "";
+    renderEvidencias();
     return registroAtual;
   }
 
@@ -536,6 +593,8 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
     registroAtual.tecnico = ($("tecnicoNome").value || "").trim() || registroAtual.tecnico || "";
     registroAtual.base = ($("baseNome").value || "").trim() || registroAtual.base || "Matriz";
     registroAtual.loja = ($("lojaNome").value || "").trim() || registroAtual.loja || "";
+    registroAtual.obsCampo = ($("obsCampo") && $("obsCampo").value) || "";
+    registroAtual.fotosEvidencia = evidenciasAtuais.slice();
     registroAtual = normalizarRegistro(registroAtual);
 
     var regs = lerJson(REG_KEY, []);
@@ -548,6 +607,7 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
     var cIdx = chamados.findIndex(function(c){ return String(c.ticket || c.id || "") === registroAtual.ticket; });
     if (cIdx !== -1) {
       chamados[cIdx].deslocamentos = registroAtual.deslocamentos;
+      chamados[cIdx].fotosEvidencia = registroAtual.fotosEvidencia;
       if (registroAtual.base) chamados[cIdx].baseNome = registroAtual.base;
       gravarJson(CHAMADOS_KEY, chamados);
     }
@@ -590,10 +650,9 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
     var blocoValor = $("mdBlocoValor");
     if (blocoValor) blocoValor.style.display = (cfg && cfg.modo === "chegada") ? "block" : "none";
     if ($("mdValor")) {
-      var valPadrao = (pernaAtual && Number(pernaAtual.valorGasto || 0) > 0) ? Number(pernaAtual.valorGasto).toFixed(2) : (cfg && Number(cfg.valorEstimado || 0) > 0 ? Number(cfg.valorEstimado).toFixed(2) : "");
+      var valPadrao = (pernaAtual && Number(pernaAtual.valorGasto || 0) > 0) ? Number(pernaAtual.valorGasto).toFixed(2) : "";
       $("mdValor").value = valPadrao;
     }
-    setTextoSeguro("mdDicaValor", (cfg && cfg.dicaValor) || "");
     atualizarBotoesModalDesloc();
     if (!modal) { if (cfg && typeof cfg.onConfirm === "function") cfg.onConfirm({ modal: modalSelecionado, linhaConducao: "", valorGasto: 0 }); return; }
     modal.style.display = "flex"; modal.classList.add("open"); modal.setAttribute("aria-hidden", "false");
@@ -770,9 +829,77 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
     });
   });
 
+  // Assinatura (PointerEvent + fallback mouse/touch)
   var canvas = $("sigCanvas"), ctx = canvas ? canvas.getContext("2d") : null;
+  var desenhandoAss = false, ultimoPontoAss = null;
+  function obterCoordCanvas(e){
+    var rect = canvas.getBoundingClientRect();
+    var src = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]) || e;
+    var sx = canvas.width / (rect.width || 1);
+    var sy = canvas.height / (rect.height || 1);
+    return { x: (src.clientX - rect.left) * sx, y: (src.clientY - rect.top) * sy };
+  }
+  function iniciarAss(e){
+    if (!ctx || !canvas) return;
+    e.preventDefault();
+    desenhandoAss = true;
+    ultimoPontoAss = obterCoordCanvas(e);
+    ctx.beginPath();
+    ctx.moveTo(ultimoPontoAss.x, ultimoPontoAss.y);
+  }
+  function moverAss(e){
+    if (!desenhandoAss || !ctx || !canvas) return;
+    e.preventDefault();
+    var pt = obterCoordCanvas(e);
+    ctx.lineWidth = 2.4; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#0f172a";
+    ctx.lineTo(pt.x, pt.y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(pt.x, pt.y);
+    ultimoPontoAss = pt;
+  }
+  function terminarAss(e){
+    if (!desenhandoAss) return;
+    if (e) e.preventDefault();
+    desenhandoAss = false; ultimoPontoAss = null;
+    if (ctx) ctx.beginPath();
+  }
+  if (canvas && ctx) {
+    if (window.PointerEvent) {
+      canvas.addEventListener("pointerdown", iniciarAss, { passive: false });
+      window.addEventListener("pointermove", moverAss, { passive: false });
+      window.addEventListener("pointerup", terminarAss);
+      window.addEventListener("pointercancel", terminarAss);
+    } else {
+      canvas.addEventListener("mousedown", iniciarAss);
+      window.addEventListener("mousemove", moverAss);
+      window.addEventListener("mouseup", terminarAss);
+      canvas.addEventListener("touchstart", iniciarAss, { passive: false });
+      window.addEventListener("touchmove", moverAss, { passive: false });
+      window.addEventListener("touchend", terminarAss);
+    }
+  }
   if ($("btnLimparAss") && ctx && canvas) {
     $("btnLimparAss").addEventListener("click", function(){ ctx.clearRect(0, 0, canvas.width, canvas.height); });
+  }
+
+  // Upload de fotos do atendimento
+  if ($("inputEvidencias")) {
+    $("inputEvidencias").addEventListener("change", function(){
+      var files = Array.prototype.slice.call(this.files || []);
+      if (!files.length) return;
+      var disponiveis = Math.max(0, MAX_FOTOS - evidenciasAtuais.length);
+      var lote = files.slice(0, disponiveis);
+      if (files.length > disponiveis) {
+        setTextoSeguro("msg", "Limite de " + MAX_FOTOS + " fotos por chamado atingido.");
+      }
+      lote.forEach(function(file){
+        comprimirImagem(file, function(foto){
+          evidenciasAtuais.push(foto);
+          renderEvidencias();
+          salvarRegistroAtual();
+        });
+      });
+      this.value = "";
+    });
   }
 
   if ($("btnEncerrarChamado")) {
@@ -791,6 +918,7 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
         chamados[idx].encerradoEm = agoraBr();
         chamados[idx].obsCampo = obs;
         chamados[idx].assinaturaPng = assinaturaPng;
+        chamados[idx].fotosEvidencia = evidenciasAtuais.slice();
         gravarJson(CHAMADOS_KEY, chamados);
       }
       if (registroAtual) {
@@ -798,14 +926,16 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
         registroAtual.encerradoEm = agoraBr();
         registroAtual.obsCampo = obs;
         registroAtual.assinaturaPng = assinaturaPng;
+        registroAtual.fotosEvidencia = evidenciasAtuais.slice();
       }
       salvarRegistroAtual();
 
-      // Tenta puxar automaticamente o próximo chamado aberto para a loja/volante
       if ($("ticketNum")) $("ticketNum").value = "";
       if ($("lojaNome")) $("lojaNome").value = "";
       if ($("baseNome")) $("baseNome").value = "";
       if ($("obsCampo")) $("obsCampo").value = "";
+      evidenciasAtuais = [];
+      renderEvidencias();
       if (ctx && canvas) ctx.clearRect(0, 0, canvas.width, canvas.height);
 
       var proximo = selecionarChamadoAtivo("", tecnicoAtivoFiltro);
@@ -832,6 +962,5 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
   else init();
 })();
 </script>
-
 </body>
 </html>
