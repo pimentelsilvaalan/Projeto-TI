@@ -86,6 +86,12 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
 .desloc-card.uber{border-left-color:#0f172a}
 .desloc-card.proprio{border-left-color:#0f766e}
 .desloc-card strong{display:block;color:#123b66;font-size:13px;margin-bottom:4px}
+.evid-audit-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:10px;margin-top:8px}
+.evid-audit-card{border:1px solid #cbd5e1;border-radius:10px;padding:8px;background:#fff;display:grid;gap:6px}
+.evid-audit-card img{width:100%;height:120px;object-fit:cover;border-radius:6px;background:#f8fafc}
+.evid-audit-nome{font-size:11.5px;color:#334155;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.evid-dl-btn{display:inline-block;text-align:center;text-decoration:none;background:#123b66;color:#fff;padding:6px 10px;border-radius:7px;font-size:12px;font-weight:bold}
+.sig-audit-img{max-width:340px;max-height:120px;display:block;border:1px solid #cbd5e1;border-radius:8px;background:#fff;padding:4px}
 </style>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
@@ -992,6 +998,65 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     '</div>';
   }
 
+
+  function normalizarNomeArquivoCh(nome, fallback){
+    var limpo = String(nome || fallback || "evidencia.jpg").replace(/[^a-zA-Z0-9._-]+/g, "_");
+    return limpo || "evidencia.jpg";
+  }
+  function resolverAssinaturaChamado(c){
+    if (c && c.assinaturaPng) return c.assinaturaPng;
+    if (c && c.fechamento && c.fechamento.assinaturaDataUrl) return c.fechamento.assinaturaDataUrl;
+    try {
+      var regs = JSON.parse(localStorage.getItem("ti_controle_registros_v3") || "[]");
+      var tk = String((c && (c.ticket || c.id)) || "").replace(/\D+/g, "");
+      var r = Array.isArray(regs) ? regs.find(function(x){ return String(x.ticket || "").replace(/\D+/g, "") === tk; }) : null;
+      if (r && r.assinaturaPng) return r.assinaturaPng;
+    } catch(e){}
+    return "";
+  }
+  function resolverEvidenciasChamado(c){
+    if (c && Array.isArray(c.fotosEvidencia) && c.fotosEvidencia.length) return c.fotosEvidencia;
+    try {
+      var regs = JSON.parse(localStorage.getItem("ti_controle_registros_v3") || "[]");
+      var tk = String((c && (c.ticket || c.id)) || "").replace(/\D+/g, "");
+      var r = Array.isArray(regs) ? regs.find(function(x){ return String(x.ticket || "").replace(/\D+/g, "") === tk; }) : null;
+      if (r && Array.isArray(r.fotosEvidencia) && r.fotosEvidencia.length) return r.fotosEvidencia;
+    } catch(e){}
+    return [];
+  }
+  function renderBlocoAuditoriaMidiaCh(c){
+    var ass = resolverAssinaturaChamado(c);
+    var fotos = resolverEvidenciasChamado(c);
+    var ticketSafe = String((c && (c.ticket || c.id)) || "sem-ticket");
+    var assHtml = ass
+      ? '<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">' +
+          '<img class="sig-audit-img" src="' + ass + '" alt="Assinatura do responsável">' +
+          '<a class="evid-dl-btn" href="' + ass + '" download="' + esc(normalizarNomeArquivoCh("assinatura-ticket-" + ticketSafe + ".png", "assinatura.png")) + '">Baixar assinatura (.PNG)</a>' +
+        '</div>'
+      : '<div style="font-size:12.5px;color:#64748b">Nenhuma assinatura registrada.</div>';
+
+    var fotosHtml = fotos.length
+      ? '<div class="evid-audit-grid">' + fotos.map(function(f, i){
+          var src = (f && f.dataUrl) || "";
+          var padrao = "ticket-" + ticketSafe + "-foto-" + (i + 1) + ".jpg";
+          var nomeArq = normalizarNomeArquivoCh((f && f.nome) || padrao, padrao);
+          return '<div class="evid-audit-card">' +
+            '<img src="' + src + '" alt="' + esc(nomeArq) + '">' +
+            '<div class="evid-audit-nome" title="' + esc(nomeArq) + '">' + esc(nomeArq) + '</div>' +
+            '<a class="evid-dl-btn" href="' + src + '" download="' + esc(nomeArq) + '">Baixar imagem</a>' +
+          '</div>';
+        }).join("") + '</div>'
+      : '<div style="font-size:12.5px;color:#64748b">Nenhuma foto do atendimento anexada.</div>';
+
+    var obsTxt = (c && (c.obsCampo || (c.fechamento && c.fechamento.observacao) || c.observacoes || c.obs)) || "-";
+    return '<div class="map-box">' +
+      '<strong style="color:#123b66;display:block;margin-bottom:8px">Observação, assinatura e evidências do atendimento</strong>' +
+      '<div style="font-size:13px;color:#1e293b;margin-bottom:10px"><strong>Observação:</strong> ' + esc(obsTxt) + '</div>' +
+      '<div style="margin-bottom:12px"><strong style="font-size:12.5px;color:#334155;display:block;margin-bottom:4px">Assinatura do responsável:</strong>' + assHtml + '</div>' +
+      '<div><strong style="font-size:12.5px;color:#334155;display:block;margin-bottom:4px">Fotos do atendimento (' + fotos.length + '):</strong>' + fotosHtml + '</div>' +
+    '</div>';
+  }
+
   function renderMonitorModal(){
     if (!monitorTicketId) return;
     var chamados = ler(CHAMADOS_KEY).map(function(raw){
@@ -1055,6 +1120,7 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
       '<div class="lock-note ' + (rota.classe === "warn" ? "final" : "") + '" style="margin-top:0">' + esc(rota.texto) + '</div>' +
       '<div class="etapas-box"><strong>Responsáveis por etapa:</strong> ' + esc(resumoEtapasAtendimento(c)) + '</div>' +
       renderBlocoDeslocamentosMonitor(c) +
+      renderBlocoAuditoriaMidiaCh(c) +
       '<div class="map-box">' +
         '<strong style="color:#123b66;display:block;margin-bottom:8px">Mapa de rota e marcações (1ª e 2ª etapa)</strong>' +
         '<div class="metrics-grid">' +
