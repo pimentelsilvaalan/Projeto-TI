@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#123b66">
 <link rel="icon" href="data:,">
-<title>Volante — Comprovante e Mapa no PDF</title>
+<title>Volante — Registro de Campo</title>
 <script src="./guarda-acesso.js"></script>
 <style>
 *{box-sizing:border-box}
@@ -77,27 +77,6 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
 .md-stop-item{background:#fff;border:1px solid #e9d5ff;border-radius:6px;padding:6px 8px;cursor:pointer}
 .md-stop-item:hover{background:#f3e8ff}
 .md-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
-
-/* Área de impressão / PDF */
-.pdf-sheet{display:none}
-@media print{
-  body{background:#fff;padding:0}
-  .no-print{display:none !important}
-  #modalDeslocamento{display:none !important}
-  .pdf-sheet{display:block !important}
-  .pdf-header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #123b66;padding-bottom:10px;margin-bottom:12px}
-  .pdf-header h2{margin:0;color:#123b66;font-size:18px}
-  .pdf-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;font-size:12px}
-  .pdf-box{border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;background:#f8fafc}
-  .pdf-map-card{border:1px solid #cbd5e1;border-radius:8px;padding:10px;margin-bottom:12px}
-  .pdf-map-img{width:100%;height:260px;object-fit:cover;border-radius:6px;border:1px solid #cbd5e1;display:block}
-  .pdf-legend{display:flex;justify-content:space-between;gap:10px;font-size:11px;color:#475569;margin-top:6px;flex-wrap:wrap}
-  table.pdf-table{width:100%;border-collapse:collapse;font-size:11px;margin-bottom:12px}
-  table.pdf-table th,table.pdf-table td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left}
-  table.pdf-table th{background:#f1f5f9;color:#123b66}
-  .pdf-sig{border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;text-align:center}
-  .pdf-sig img{max-height:75px}
-}
 </style>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
@@ -106,8 +85,8 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
 <div class="wrap">
   <header class="no-print">
     <div>
-      <h1>Volante — Registro de Campo e Comprovante PDF</h1>
-      <p>Captura de GPS real por etapa (1–12), mapa com pinos numerados e exportação fiel para PDF</p>
+      <h1>Volante — Registro de Campo</h1>
+      <p>Captura de GPS real por etapa (1–12), mapa com pinos numerados e controle de deslocamento</p>
     </div>
     <div class="nav">
       <a href="./chamados.html">Chamados</a>
@@ -127,7 +106,6 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
 
     <div class="actions">
       <button type="button" class="teal" id="btnRegistrarEtapa">Registrar próxima etapa (GPS)</button>
-      <button type="button" class="outline" id="btnExportarPdf">Exportar PDF</button>
     </div>
     <div class="msg" id="msg"></div>
 
@@ -161,30 +139,6 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
       <div class="actions" style="margin-top:6px">
         <button type="button" class="primary" id="btnEncerrarChamado">Encerrar chamado</button>
       </div>
-    </div>
-  </section>
-
-  <!-- Folha de impressão / PDF -->
-  <section class="pdf-sheet" id="pdfSheet">
-    <div class="pdf-header">
-      <div>
-        <h2>Comprovante de Atendimento em Campo</h2>
-        <div id="pdfSub" style="font-size:12px;color:#475569"></div>
-      </div>
-      <div id="pdfTicket" style="font-weight:bold;color:#123b66"></div>
-    </div>
-    <div class="pdf-grid" id="pdfInfo"></div>
-    <div class="pdf-map-card">
-      <img id="pdfMapImg" class="pdf-map-img" alt="Mapa do atendimento">
-      <div class="pdf-legend" id="pdfLegend"></div>
-    </div>
-    <table class="pdf-table">
-      <thead><tr><th>#</th><th>Etapa</th><th>Data/Hora</th><th>Local</th><th>GPS</th></tr></thead>
-      <tbody id="pdfEtapasBody"></tbody>
-    </table>
-    <div class="pdf-sig">
-      <div style="font-size:11px;color:#475569;margin-bottom:4px">Assinatura do responsável</div>
-      <img id="pdfSigImg" alt="Assinatura">
     </div>
   </section>
 </div>
@@ -592,7 +546,10 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
     var btnEnc = $("btnEncerrarChamado");
     if (btnEnc) {
       btnEnc.disabled = jaEncerrado;
-      btnEnc.textContent = jaEncerrado ? "Chamado encerrado" : "Encerrar chamado";
+      btnEnc.style.opacity = jaEncerrado ? ".65" : "1";
+      btnEnc.textContent = jaEncerrado
+        ? ("Chamado encerrado (" + String(chamado.status || "").toUpperCase() + ")")
+        : "Encerrar chamado";
     }
   }
 
@@ -1090,19 +1047,45 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
   if ($("btnEncerrarChamado")) {
     $("btnEncerrarChamado").addEventListener("click", function(){
       var ticket = (($("ticketNum") && $("ticketNum").value) || "").trim();
+      var obs = (($("obsCampo") && $("obsCampo").value) || "").trim();
+      var assinaturaPng = (canvas && canvas.toDataURL) ? canvas.toDataURL("image/png") : "";
       var chamados = obterChamados();
+      var limpoTicket = ticket.replace(/\D+/g, "");
       var idx = chamados.findIndex(function(c){
-        return String(c.ticket || c.id || "") === ticket;
+        var cTick = String(c.ticket || c.id || "");
+        return cTick === ticket || (limpoTicket && cTick.replace(/\D+/g, "") === limpoTicket);
       });
       if (idx !== -1) {
         chamados[idx].status = statusEncerramentoSelecionado;
         chamados[idx].encerradoEm = agoraBr();
+        chamados[idx].obsCampo = obs;
+        chamados[idx].assinaturaPng = assinaturaPng;
         gravarJson(CHAMADOS_KEY, chamados);
       }
+      if (registroAtual) {
+        registroAtual.status = statusEncerramentoSelecionado;
+        registroAtual.encerradoEm = agoraBr();
+        registroAtual.obsCampo = obs;
+        registroAtual.assinaturaPng = assinaturaPng;
+      }
       salvarRegistroAtual();
+      var regs = lerJson(REG_KEY, []);
+      if (Array.isArray(regs)) {
+        var rIdx = regs.findIndex(function(r){ return String(r.ticket || "") === ticket; });
+        if (rIdx !== -1) {
+          regs[rIdx].status = statusEncerramentoSelecionado;
+          regs[rIdx].encerradoEm = agoraBr();
+          regs[rIdx].obsCampo = obs;
+          regs[rIdx].assinaturaPng = assinaturaPng;
+          gravarJson(REG_KEY, regs);
+        }
+      }
       selecionarChamadoAtivo(ticket);
       atualizarEstadoEncerramento();
       setTextoSeguro("msg", "Chamado #" + ticket + " encerrado como " + statusEncerramentoSelecionado.toUpperCase() + ".");
+      setTimeout(function(){
+        window.location.href = "./historico.html";
+      }, 900);
     });
   }
 
@@ -1178,23 +1161,6 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.restore();
-    });
-  }
-
-  if ($("btnExportarPdf")) {
-    $("btnExportarPdf").addEventListener("click", function(){
-      var reg = normalizarRegistro(registroAtual || {});
-      setTextoSeguro("pdfTicket", "Ticket #" + (reg.ticket || "-"));
-      setTextoSeguro("pdfSub", "Emitido em " + agoraBr());
-      $("pdfInfo").innerHTML =
-        '<div class="pdf-box"><b>Técnico:</b> ' + esc($("tecnicoNome").value || "-") + '<br><b>Base:</b> ' + esc($("baseNome").value || "-") + '</div>' +
-        '<div class="pdf-box"><b>Loja:</b> ' + esc($("lojaNome").value || "-") + '<br><b>Obs.:</b> ' + esc($("obsCampo").value || "-") + '</div>';
-      $("pdfEtapasBody").innerHTML = reg.eventos.map(function(e, i){
-        return '<tr><td>' + (i + 1) + '</td><td>' + esc(e.etapa) + '</td><td>' + esc(e.dataHora) + '</td><td>' + esc(e.local) + '</td><td>' +
-          (typeof e.latitude === "number" ? e.latitude.toFixed(5) + ", " + e.longitude.toFixed(5) : "-") + '</td></tr>';
-      }).join("");
-      if (canvas && $("pdfSigImg")) $("pdfSigImg").src = canvas.toDataURL("image/png");
-      window.print();
     });
   }
 
