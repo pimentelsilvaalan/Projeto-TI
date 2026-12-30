@@ -39,6 +39,11 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .assinatura-box{margin-top:12px;border:1px solid #cbd5e1;border-radius:8px;padding:10px;background:#f8fafc}
 .assinatura-box img{max-width:300px;max-height:100px;display:block;margin-top:6px;border:1px solid #e2e8f0;background:#fff;border-radius:6px}
 .pino-etapa{background:transparent;border:0}
+.evid-hist-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-top:8px}
+.evid-hist-card{border:1px solid #cbd5e1;border-radius:8px;padding:8px;background:#fff;display:grid;gap:6px}
+.evid-hist-card img{width:100%;height:115px;object-fit:cover;border-radius:6px;background:#f8fafc}
+.evid-hist-nome{font-size:11.5px;color:#334155;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.evid-hist-dl{display:inline-block;text-align:center;text-decoration:none;background:#123b66;color:#fff;padding:6px 10px;border-radius:6px;font-size:12px;font-weight:bold}
 </style>
 </head>
 <body>
@@ -78,6 +83,10 @@ button:disabled{opacity:.55;cursor:not-allowed}
     <div class="assinatura-box" id="boxAssinatura" style="display:none">
       <strong>Assinatura do responsável:</strong>
       <div id="imgAssinatura"></div>
+    </div>
+    <div class="assinatura-box" id="boxEvidencias" style="display:none">
+      <strong>Fotos do atendimento:</strong>
+      <div id="gridEvidencias"></div>
     </div>
   </section>
 </div>
@@ -378,6 +387,35 @@ button:disabled{opacity:.55;cursor:not-allowed}
     } catch(e){}
   }
 
+
+  function normalizarNomeArquivoHist(nome, fallback){
+    var limpo = String(nome || fallback || "evidencia.jpg").replace(/[^a-zA-Z0-9._-]+/g, "_");
+    return limpo || "evidencia.jpg";
+  }
+  function resolverAssinaturaHist(c){
+    var fech = (c && c.fechamento) || {};
+    if (fech.assinaturaDataUrl) return fech.assinaturaDataUrl;
+    if (c && c.assinaturaPng) return c.assinaturaPng;
+    try {
+      var regs = lerArray("ti_controle_registros_v3");
+      var tk = String((c && (c.ticket || c.id)) || "").replace(/\D+/g, "");
+      var r = regs.find(function(x){ return String(x.ticket || "").replace(/\D+/g, "") === tk; });
+      if (r && r.assinaturaPng) return r.assinaturaPng;
+    } catch(e){}
+    return "";
+  }
+  function resolverEvidenciasHist(c){
+    if (c && Array.isArray(c.fotosEvidencia) && c.fotosEvidencia.length) return c.fotosEvidencia;
+    if (c && c.fechamento && Array.isArray(c.fechamento.fotosEvidencia) && c.fechamento.fotosEvidencia.length) return c.fechamento.fotosEvidencia;
+    try {
+      var regs = lerArray("ti_controle_registros_v3");
+      var tk = String((c && (c.ticket || c.id)) || "").replace(/\D+/g, "");
+      var r = regs.find(function(x){ return String(x.ticket || "").replace(/\D+/g, "") === tk; });
+      if (r && Array.isArray(r.fotosEvidencia) && r.fotosEvidencia.length) return r.fotosEvidencia;
+    } catch(e){}
+    return [];
+  }
+
   function selecionar(c){
     selecionadoId = c ? String(c.id || c.ticket) : null;
     $("btnPdf").disabled = !c;
@@ -397,11 +435,35 @@ button:disabled{opacity:.55;cursor:not-allowed}
       "<strong>Finalizado em:</strong> " + esc(fech.dataHora || "-") + "<br>" +
       "<strong>Observação:</strong> " + esc(fech.observacao || c.observacoes || "-");
 
-    if (fech.assinaturaDataUrl) {
+    var assSrc = resolverAssinaturaHist(c);
+    var tkSafe = String(c.ticket || c.id || "sem-ticket");
+    if (assSrc) {
       $("boxAssinatura").style.display = "block";
-      $("imgAssinatura").innerHTML = '<img src="' + fech.assinaturaDataUrl + '" alt="Assinatura">';
+      $("imgAssinatura").innerHTML =
+        '<img src="' + assSrc + '" alt="Assinatura">' +
+        '<div style="margin-top:8px"><a class="evid-hist-dl" href="' + assSrc + '" download="' + esc(normalizarNomeArquivoHist("assinatura-ticket-" + tkSafe + ".png", "assinatura.png")) + '">Baixar assinatura (.PNG)</a></div>';
     } else {
       $("boxAssinatura").style.display = "none";
+      $("imgAssinatura").innerHTML = "";
+    }
+    var fotos = resolverEvidenciasHist(c);
+    if ($("boxEvidencias") && $("gridEvidencias")) {
+      if (fotos.length) {
+        $("boxEvidencias").style.display = "block";
+        $("gridEvidencias").innerHTML = '<div class="evid-hist-grid">' + fotos.map(function(f, i){
+          var src = (f && f.dataUrl) || "";
+          var padrao = "ticket-" + tkSafe + "-foto-" + (i + 1) + ".jpg";
+          var nomeArq = normalizarNomeArquivoHist((f && f.nome) || padrao, padrao);
+          return '<div class="evid-hist-card">' +
+            '<img src="' + src + '" alt="' + esc(nomeArq) + '">' +
+            '<div class="evid-hist-nome" title="' + esc(nomeArq) + '">' + esc(nomeArq) + '</div>' +
+            '<a class="evid-hist-dl" href="' + src + '" download="' + esc(nomeArq) + '">Baixar imagem</a>' +
+          '</div>';
+        }).join("") + '</div>';
+      } else {
+        $("boxEvidencias").style.display = "none";
+        $("gridEvidencias").innerHTML = "";
+      }
     }
     renderMapaHistorico(c);
   }
