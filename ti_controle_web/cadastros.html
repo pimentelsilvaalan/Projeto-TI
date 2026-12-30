@@ -98,6 +98,14 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
         <input id="baseComplemento" placeholder="Ex.: Andar 3, Galpão B">
       </div>
       <div>
+        <label for="baseLat">Latitude (opcional)</label>
+        <input id="baseLat" inputmode="decimal" placeholder="Ex.: -23.5489">
+      </div>
+      <div>
+        <label for="baseLng">Longitude (opcional)</label>
+        <input id="baseLng" inputmode="decimal" placeholder="Ex.: -46.6388">
+      </div>
+      <div>
         <label for="baseStatus">Status</label>
         <select id="baseStatus">
           <option value="ativa">Ativa</option>
@@ -145,6 +153,14 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
       <div>
         <label for="lojaBaseId">Base vinculada</label>
         <select id="lojaBaseId"></select>
+      </div>
+      <div>
+        <label for="lojaLat">Latitude (opcional)</label>
+        <input id="lojaLat" inputmode="decimal" placeholder="Ex.: -23.525417">
+      </div>
+      <div>
+        <label for="lojaLng">Longitude (opcional)</label>
+        <input id="lojaLng" inputmode="decimal" placeholder="Ex.: -46.574389">
       </div>
       <div>
         <label for="lojaStatus">Status</label>
@@ -374,6 +390,35 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     }
   }
 
+  function parseCoordDecimal(val){
+    if (val === null || val === undefined) return null;
+    var s = String(val).trim().replace(",", ".");
+    if (!s) return null;
+    var n = Number(s);
+    return isFinite(n) ? n : null;
+  }
+
+  function sincronizarCoordsMapa(tipo, nome, codigo, lat, lng){
+    if (typeof lat !== "number" || typeof lng !== "number" || !isFinite(lat) || !isFinite(lng)) return;
+    try {
+      var mapa = JSON.parse(localStorage.getItem("ti_controle_coords_v4") || "{}");
+      if (!mapa || typeof mapa !== "object") mapa = {};
+      var prefixo = tipo === "base" ? "B" : "L";
+      var chaves = [nome, codigo].map(function(x){ return norm(x); }).filter(Boolean);
+      chaves.forEach(function(k){
+        mapa[k] = { lat: lat, lng: lng, bandeira: prefixo, tipo: tipo };
+      });
+      localStorage.setItem("ti_controle_coords_v4", JSON.stringify(mapa));
+    } catch(e){}
+  }
+
+  function formatarCoordsTexto(item){
+    var lat = parseCoordDecimal(item && item.lat);
+    var lng = parseCoordDecimal(item && item.lng);
+    if (lat === null || lng === null) return "";
+    return " • GPS: " + lat.toFixed(6) + ", " + lng.toFixed(6);
+  }
+
   function cancelarBase(){
     editBaseId = null;
     ultimoCepConsultado.base = "";
@@ -385,6 +430,8 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     $("baseEndereco").value = "";
     $("baseNumero").value = "";
     $("baseComplemento").value = "";
+    $("baseLat").value = "";
+    $("baseLng").value = "";
     $("baseStatus").value = "ativa";
     setCepStatus("baseCepStatus", "", "");
     setMsg("msgBase", "");
@@ -409,6 +456,12 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
 
       var bases = ler(BASES_KEY);
       var existente = editBaseId ? bases.find(function(b){ return String(b.id) === String(editBaseId); }) : null;
+      var bLat = parseCoordDecimal($("baseLat").value);
+      var bLng = parseCoordDecimal($("baseLng").value);
+      if (($("baseLat").value.trim() || $("baseLng").value.trim()) && (bLat === null || bLng === null || bLat < -90 || bLat > 90 || bLng < -180 || bLng > 180)) {
+        setMsg("msgBase", "Informe latitude (-90 a 90) e longitude (-180 a 180) válidas.", true);
+        return;
+      }
       var payload = {
         id: existente ? existente.id : ("base_" + Date.now().toString(36)),
         nome: val.nome,
@@ -417,17 +470,21 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
         endereco: val.endereco,
         numero: val.numero,
         complemento: val.complemento,
+        lat: bLat,
+        lng: bLng,
+        bandeira: "B",
         status: $("baseStatus").value || "ativa"
       };
+      if (bLat !== null && bLng !== null) sincronizarCoordsMapa("base", val.nome, val.codigo, bLat, bLng);
 
       if (editBaseId) {
         bases = bases.map(function(b){ return String(b.id) === String(editBaseId) ? payload : b; });
         gravar(BASES_KEY, bases);
-        setMsg("Base atualizada com sucesso.");
+        setMsg("msgBase", "Base atualizada com sucesso.");
       } else {
         bases.push(payload);
         gravar(BASES_KEY, bases);
-        setMsg("Base cadastrada com sucesso.");
+        setMsg("msgBase", "Base cadastrada com sucesso.");
       }
       cancelarBase();
       renderBases();
@@ -453,8 +510,8 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
       return '<div class="item">' +
         '<div>' +
           '<strong>' + esc(b.nome) + '</strong>' +
-          '<span class="pill ' + (ativa ? "ok" : "off") + '">' + esc(ativa ? "Ativa" : "Inativa") + '</span>' +
-          '<div class="meta">Código: ' + esc(b.codigo || "-") + ' • ' + esc(formatarEnderecoCompleto(b)) + '</div>' +
+          '<span class="pill ' + (ativa ? "ok" : "off") + '">' + esc(ativa ? "Ativa" : "Inativa") + '</span><span class="pill">Bandeira B</span>' +
+          '<div class="meta">Código: ' + esc(b.codigo || "-") + ' • ' + esc(formatarEnderecoCompleto(b)) + esc(formatarCoordsTexto(b)) + '</div>' +
         '</div>' +
         '<button type="button" class="outline" data-edit-base="' + esc(b.id) + '">Editar</button>' +
       '</div>';
@@ -472,6 +529,8 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     $("lojaEndereco").value = "";
     $("lojaNumero").value = "";
     $("lojaComplemento").value = "";
+    $("lojaLat").value = "";
+    $("lojaLng").value = "";
     $("lojaBaseId").value = "";
     $("lojaStatus").value = "ativa";
     setCepStatus("lojaCepStatus", "", "");
@@ -496,6 +555,12 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
 
       var lojas = ler(LOJAS_KEY);
       var existente = editLojaId ? lojas.find(function(l){ return String(l.id) === String(editLojaId); }) : null;
+      var lLat = parseCoordDecimal($("lojaLat").value);
+      var lLng = parseCoordDecimal($("lojaLng").value);
+      if (($("lojaLat").value.trim() || $("lojaLng").value.trim()) && (lLat === null || lLng === null || lLat < -90 || lLat > 90 || lLng < -180 || lLng > 180)) {
+        setMsg("msgLoja", "Informe latitude (-90 a 90) e longitude (-180 a 180) válidas.", true);
+        return;
+      }
       var payload = {
         id: existente ? existente.id : ("loja_" + Date.now().toString(36)),
         nome: val.nome,
@@ -504,18 +569,22 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
         endereco: val.endereco,
         numero: val.numero,
         complemento: val.complemento,
+        lat: lLat,
+        lng: lLng,
+        bandeira: "L",
         baseId: $("lojaBaseId").value || "",
         status: $("lojaStatus").value || "ativa"
       };
+      if (lLat !== null && lLng !== null) sincronizarCoordsMapa("loja", val.nome, val.codigo, lLat, lLng);
 
       if (editLojaId) {
         lojas = lojas.map(function(l){ return String(l.id) === String(editLojaId) ? payload : l; });
         gravar(LOJAS_KEY, lojas);
-        setMsg("Loja atualizada com sucesso.");
+        setMsg("msgLoja", "Loja atualizada com sucesso.");
       } else {
         lojas.push(payload);
         gravar(LOJAS_KEY, lojas);
-        setMsg("Loja cadastrada com sucesso.");
+        setMsg("msgLoja", "Loja cadastrada com sucesso.");
       }
       cancelarLoja();
       renderLojas();
@@ -542,8 +611,8 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
       return '<div class="item">' +
         '<div>' +
           '<strong>' + esc(l.nome) + '</strong>' +
-          '<span class="pill ' + (ativa ? "ok" : "off") + '">' + esc(ativa ? "Ativa" : "Inativa") + '</span>' +
-          '<div class="meta">Código: ' + esc(l.codigo || "-") + ' • Base: ' + esc(base ? base.nome : "-") + ' • ' + esc(formatarEnderecoCompleto(l)) + '</div>' +
+          '<span class="pill ' + (ativa ? "ok" : "off") + '">' + esc(ativa ? "Ativa" : "Inativa") + '</span><span class="pill">Bandeira L</span>' +
+          '<div class="meta">Código: ' + esc(l.codigo || "-") + ' • Base: ' + esc(base ? base.nome : "-") + ' • ' + esc(formatarEnderecoCompleto(l)) + esc(formatarCoordsTexto(l)) + '</div>' +
         '</div>' +
         '<button type="button" class="outline" data-edit-loja="' + esc(l.id) + '">Editar</button>' +
       '</div>';
@@ -613,11 +682,11 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     if (editTecId) {
       tecs = tecs.map(function(t){ return String(t.id) === String(editTecId) ? payload : t; });
       gravar(TEC_KEY, tecs);
-      setMsg("Técnico atualizado com sucesso.");
+      setMsg("msgTec", "Técnico atualizado com sucesso.");
     } else {
       tecs.push(payload);
       gravar(TEC_KEY, tecs);
-      setMsg("Técnico cadastrado com sucesso.");
+      setMsg("msgTec", "Técnico cadastrado com sucesso.");
     }
     cancelarTec();
     renderTecnicos();
@@ -697,6 +766,8 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
       $("baseEndereco").value = b.endereco || "";
       $("baseNumero").value = b.numero || "";
       $("baseComplemento").value = b.complemento || "";
+      $("baseLat").value = (b.lat !== undefined && b.lat !== null) ? String(b.lat) : "";
+      $("baseLng").value = (b.lng !== undefined && b.lng !== null) ? String(b.lng) : "";
       $("baseStatus").value = b.status || "ativa";
       setCepStatus("baseCepStatus", b.cep ? "CEP salvo: " + formatarCep(b.cep) : "", "");
     });
@@ -717,6 +788,8 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
       $("lojaEndereco").value = l.endereco || "";
       $("lojaNumero").value = l.numero || "";
       $("lojaComplemento").value = l.complemento || "";
+      $("lojaLat").value = (l.lat !== undefined && l.lat !== null) ? String(l.lat) : "";
+      $("lojaLng").value = (l.lng !== undefined && l.lng !== null) ? String(l.lng) : "";
       $("lojaStatus").value = l.status || "ativa";
       setCepStatus("lojaCepStatus", l.cep ? "CEP salvo: " + formatarCep(l.cep) : "", "");
     });
@@ -750,3 +823,4 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
 </script>
 </body>
 </html>
+```[cite: 15, 16]
