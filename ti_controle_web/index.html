@@ -99,7 +99,7 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
   <section class="card no-print">
     <div class="grid">
       <div><label for="atalhoTec">Atalho de cadastro (opcional)</label><select id="atalhoTec"><option value="">Selecionar volante...</option></select></div>
-      <div><label for="ticketNum">Número do chamado (16 dígitos)</label><input id="ticketNum" placeholder="Carregando automático..."></div>
+      <div><label for="ticketNum">Número do chamado (16 dígitos)</label><input id="ticketNum" placeholder="Aguardando volante..."></div>
       <div><label for="tecnicoNome">Nome do técnico</label><input id="tecnicoNome" placeholder="Volante"></div>
       <div><label for="baseNome">Base de origem</label><input id="baseNome" placeholder="Base"></div>
       <div><label for="lojaNome">Loja de destino</label><input id="lojaNome" placeholder="Loja"></div>
@@ -277,6 +277,15 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
   function obterLojas(){ var arr = lerJson(LOJAS_KEY, []); return Array.isArray(arr) ? arr : []; }
   function obterBases(){ var arr = lerJson(BASES_KEY, []); return Array.isArray(arr) ? arr : []; }
 
+  function obterTecnicoSelecionado(){
+    if (tecnicoAtivoFiltro) return tecnicoAtivoFiltro;
+    var sel = $("atalhoTec");
+    if (sel && sel.value) {
+      return obterTecnicos().find(function(t){ return String(t.id || t.nome) === String(sel.value); }) || null;
+    }
+    return null;
+  }
+
   function chaveRotaFrequente(perna){
     var base = (($("baseNome") && $("baseNome").value) || "Base").trim();
     var loja = (($("lojaNome") && $("lojaNome").value) || "Loja").trim();
@@ -412,12 +421,15 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
 
   function chamadoEhAtivoIndex(c){
     if (!c) return false;
+    if (c.encerradoDefinitivo === true) return false;
     var st = normTexto(c.status);
     var ativos = ["aberto", "despachado", "em_atendimento", "em atendimento", "aguardando", "reaberto", "pendente"];
     if (ativos.indexOf(st) !== -1) return true;
-    var encerrados = ["concluido", "concluído", "solucionado", "encerrado", "finalizado"];
-    if (encerrados.indexOf(st) !== -1) return false;
-    return !c.encerradoDefinitivo;
+    if (st === "solucionado") {
+      var temFech = Boolean(c.fechamento && (c.fechamento.dataHora || c.fechamento.situacao));
+      return !temFech && Number(c.ciclo || 1) < 2;
+    }
+    return false;
   }
 
   function selecionarChamadoAtivo(ticketDigitado, tecnicoOpt){
@@ -427,8 +439,17 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
     var regs = lerJson(REG_KEY, []);
     if (!Array.isArray(regs)) regs = [];
     var limpo = String(ticketDigitado || "").replace(/\D+/g, "");
-    var tec = tecnicoOpt || tecnicoAtivoFiltro || null;
+    var tec = tecnicoOpt || obterTecnicoSelecionado();
     var ch = null;
+
+    if (!tec && !limpo) {
+      if ($("ticketNum")) $("ticketNum").value = "";
+      if ($("lojaNome")) $("lojaNome").value = "";
+      if ($("baseNome")) $("baseNome").value = "";
+      if ($("tecnicoNome")) $("tecnicoNome").value = "";
+      setTextoSeguro("bannerChamado", "Selecione um volante no atalho para vincular um chamado ativo.");
+      return null;
+    }
 
     if (limpo) {
       ch = chamados.find(function(c){ return String(c.ticket || c.id || "").replace(/\D+/g, "") === limpo; });
@@ -449,6 +470,7 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
         if (temFech && st !== "reaberto" && Number(c.ciclo || 1) < 2) return false;
         return true;
       }
+
       ch = chamados.find(function(c){
         if (!disponivelParaVolante(c)) return false;
         var mesmoId = tecId && String(c.volanteId || "").trim() === tecId;
@@ -473,10 +495,6 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
           return naLoja && (semVolante || !c.manualSemVolante);
         }) || null;
       }
-    }
-    if (!ch && !limpo && !tec) {
-      ch = chamados.find(function(c){ return chamadoEhAtivoIndex(c) && normTexto(c.status) === "aberto"; }) ||
-           chamados.find(function(c){ return chamadoEhAtivoIndex(c); }) || null;
     }
 
     if (ch) {
@@ -508,7 +526,7 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
         return String(x.ticket || "").replace(/\D+/g, "") === String(ch.ticket || ch.id || "").replace(/\D+/g, "");
       });
       var stCh = normTexto(ch.status);
-      var stEfetivo = (["aberto", "despachado", "em_atendimento", "em atendimento", "aguardando", "reaberto", "pendente"].indexOf(stCh) !== -1)
+      var stEfetivo = (["aberto", "despachado", "em_atendimento", "em atendimento", "aguardando", "reaberto", "pendente", "solucionado"].indexOf(stCh) !== -1)
         ? ch.status
         : ((regMatch && regMatch.status) || ch.status || "aberto");
       var ciclo = Number(ch.ciclo || 1);
@@ -524,12 +542,9 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
         origemVinculo
       );
     } else {
-      if (!limpo) {
-        if ($("ticketNum")) $("ticketNum").value = "";
-        if ($("lojaNome")) $("lojaNome").value = "";
-        if ($("baseNome")) $("baseNome").value = "";
-        if ($("tecnicoNome") && !tec) $("tecnicoNome").value = "";
-      }
+      if ($("ticketNum")) $("ticketNum").value = "";
+      if ($("lojaNome")) $("lojaNome").value = "";
+      if ($("baseNome")) $("baseNome").value = "";
       setTextoSeguro("bannerChamado", "Nenhum chamado aberto para este volante/loja no momento.");
     }
     return ch;
@@ -546,31 +561,37 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
   }
 
   function atualizarEstadoEncerramento(){
+    var tec = obterTecnicoSelecionado();
     var evs = (registroAtual && registroAtual.eventos) || [];
-    var chamado = selecionarChamadoAtivo(($("ticketNum") && $("ticketNum").value) || "");
+    var chamado = selecionarChamadoAtivo(($("ticketNum") && $("ticketNum").value) || "", tec);
     var regs = lerJson(REG_KEY, []);
     var jaEncerrado = Boolean(chamado && estaEncerradoDefinitivo(chamado, regs));
     var cicloCompleto = evs.length >= CICLO_ETAPAS && !jaEncerrado;
-    var bloqueadoRegistro = evs.length >= MAX_ETAPAS || jaEncerrado || cicloCompleto;
+    var semVinculo = !tec || !chamado;
+    var bloqueadoRegistro = semVinculo || evs.length >= MAX_ETAPAS || jaEncerrado || cicloCompleto;
 
     var btnReg = $("btnRegistrarEtapa");
     if (btnReg) {
       btnReg.disabled = bloqueadoRegistro;
       btnReg.style.opacity = bloqueadoRegistro ? ".55" : "1";
-      btnReg.textContent = jaEncerrado
-        ? "Chamado encerrado"
-        : (cicloCompleto
-          ? "Ciclo concluído (6/6) — preencha e encerre"
-          : (evs.length >= MAX_ETAPAS ? "Limite de etapas atingido (12/12)" : "Registrar próxima etapa (GPS)"));
+      btnReg.textContent = !tec
+        ? "Selecione um volante para iniciar"
+        : (!chamado
+          ? "Sem chamado ativo para este volante"
+          : (jaEncerrado
+            ? "Chamado encerrado"
+            : (cicloCompleto
+              ? "Ciclo concluído (6/6) — preencha e encerre"
+              : (evs.length >= MAX_ETAPAS ? "Limite de etapas atingido (12/12)" : "Registrar próxima etapa (GPS)"))));
     }
 
     var bloco = $("blocoEncerramento");
-    if (bloco) bloco.classList.toggle("show", evs.length >= CICLO_ETAPAS || jaEncerrado);
+    if (bloco) bloco.classList.toggle("show", Boolean(chamado) && (evs.length >= CICLO_ETAPAS || jaEncerrado));
 
     var btnEnc = $("btnEncerrarChamado");
     if (btnEnc) {
-      btnEnc.disabled = jaEncerrado;
-      btnEnc.style.opacity = jaEncerrado ? ".65" : "1";
+      btnEnc.disabled = !chamado || jaEncerrado;
+      btnEnc.style.opacity = (!chamado || jaEncerrado) ? ".65" : "1";
       btnEnc.textContent = jaEncerrado ? "Chamado encerrado" : "Encerrar chamado";
     }
   }
@@ -626,7 +647,14 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
   }
 
   function carregarOuCriarRegistro(){
-    var ticket = ($("ticketNum").value || "").trim() || "SEM_TICKET";
+    var ticket = ($("ticketNum").value || "").trim();
+    if (!ticket) {
+      registroAtual = null;
+      evidenciasAtuais = [];
+      if ($("obsCampo")) $("obsCampo").value = "";
+      renderEvidencias();
+      return null;
+    }
     var regs = lerJson(REG_KEY, []);
     if (!Array.isArray(regs)) regs = [];
     var idx = regs.findIndex(function(r){ return String(r.ticket || "") === ticket; });
@@ -649,7 +677,8 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
 
   function salvarRegistroAtual(){
     if (!registroAtual) return;
-    registroAtual.ticket = ($("ticketNum").value || "").trim() || registroAtual.ticket || "SEM_TICKET";
+    registroAtual.ticket = ($("ticketNum").value || "").trim() || registroAtual.ticket || "";
+    if (!registroAtual.ticket) return;
     registroAtual.tecnico = ($("tecnicoNome").value || "").trim() || registroAtual.tecnico || "";
     registroAtual.base = ($("baseNome").value || "").trim() || registroAtual.base || "Matriz";
     registroAtual.loja = ($("lojaNome").value || "").trim() || registroAtual.loja || "";
@@ -795,6 +824,10 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
   }
 
   function concluirRegistroEtapa(numEtapa, nomeEtapa, gps, dadosDesloc){
+    if (!registroAtual || !($("ticketNum") && $("ticketNum").value.trim())) {
+      setTextoSeguro("msg", "Selecione um volante com chamado ativo antes de registrar etapas.");
+      return;
+    }
     var local = (numEtapa === 1 || numEtapa === 6 || numEtapa === 7 || numEtapa === 12) ? (($("baseNome").value || "").trim() || "Base") : (($("lojaNome").value || "").trim() || "Loja");
     registroAtual.eventos.push({ numero: numEtapa, etapa: nomeEtapa, local: local, dataHora: agoraBr(), latitude: gps.latitude, longitude: gps.longitude, origem: gps.origem || "gps" });
     if (dadosDesloc && dadosDesloc.perna) {
@@ -813,7 +846,15 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
   }
 
   function registrarProximaEtapa(){
+    var tec = obterTecnicoSelecionado();
+    var chamado = selecionarChamadoAtivo(($("ticketNum") && $("ticketNum").value) || "", tec);
+    if (!tec || !chamado) {
+      setTextoSeguro("msg", "Selecione um volante com chamado ativo antes de iniciar.");
+      atualizarEstadoEncerramento();
+      return;
+    }
     carregarOuCriarRegistro();
+    if (!registroAtual) return;
     var prox = registroAtual.eventos.length + 1;
     if (prox > CICLO_ETAPAS && registroAtual.eventos.length <= CICLO_ETAPAS) {
       atualizarEstadoEncerramento();
@@ -967,6 +1008,7 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
   if ($("btnEncerrarChamado")) {
     $("btnEncerrarChamado").addEventListener("click", function(){
       var ticket = (($("ticketNum") && $("ticketNum").value) || "").trim();
+      if (!ticket) return;
       var obs = (($("obsCampo") && $("obsCampo").value) || "").trim();
       var assinaturaPng = (canvas && canvas.toDataURL) ? canvas.toDataURL("image/png") : "";
       var chamados = obterChamados();
@@ -1034,7 +1076,7 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
   }
 
   function sincronizarTela(){
-    var tec = tecnicoAtivoFiltro || null;
+    var tec = obterTecnicoSelecionado();
     if ($("atalhoTec")) {
       if (tec) {
         $("atalhoTec").value = String(tec.id || tec.nome);
