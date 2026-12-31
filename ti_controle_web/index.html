@@ -448,6 +448,14 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
         return mesmoId || mesmoNome;
       }) || null;
 
+      if (!ch && tecNome) {
+        ch = chamados.find(function(c){
+          if (!chamadoEhAtivoIndex(c)) return false;
+          var cv = normTexto(c.volanteNome || c.tecnicoNome || c.tecnico || "");
+          return cv && (cv === tecNome || cv.indexOf(tecNome) !== -1 || tecNome.indexOf(cv) !== -1);
+        }) || null;
+      }
+
       if (!ch && permitidas.length) {
         ch = chamados.find(function(c){
           if (!chamadoEhAtivoIndex(c)) return false;
@@ -645,7 +653,9 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
     if (!Array.isArray(regs)) regs = [];
     var idx = regs.findIndex(function(r){ return String(r.ticket || "") === registroAtual.ticket; });
     if (idx !== -1) regs[idx] = registroAtual; else regs.push(registroAtual);
-    gravarJson(REG_KEY, regs);
+    try {
+      gravarJson(REG_KEY, regs);
+    } catch(e){}
 
     var chamados = obterChamados();
     var cIdx = chamados.findIndex(function(c){ return String(c.ticket || c.id || "") === registroAtual.ticket; });
@@ -653,7 +663,9 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
       chamados[cIdx].deslocamentos = registroAtual.deslocamentos;
       chamados[cIdx].fotosEvidencia = registroAtual.fotosEvidencia;
       if (registroAtual.base) chamados[cIdx].baseNome = registroAtual.base;
-      gravarJson(CHAMADOS_KEY, chamados);
+      try {
+        gravarJson(CHAMADOS_KEY, chamados);
+      } catch(e){}
     }
   }
 
@@ -873,7 +885,6 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
     });
   });
 
-  // Assinatura (PointerEvent + fallback mouse/touch)
   var canvas = $("sigCanvas"), ctx = canvas ? canvas.getContext("2d") : null;
   var desenhandoAss = false, ultimoPontoAss = null;
   function obterCoordCanvas(e){
@@ -925,7 +936,6 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
     $("btnLimparAss").addEventListener("click", function(){ ctx.clearRect(0, 0, canvas.width, canvas.height); });
   }
 
-  // Upload de fotos do atendimento
   if ($("inputEvidencias")) {
     $("inputEvidencias").addEventListener("change", function(){
       var files = Array.prototype.slice.call(this.files || []);
@@ -1016,20 +1026,15 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
   }
 
   function sincronizarTela(){
-    var selId = localStorage.getItem(SEL_TEC_ID_KEY) || "";
-    var selNome = localStorage.getItem(SEL_TEC_NOME_KEY) || "";
-    var tecs = obterTecnicos();
-    var tec = null;
-    if (selId) {
-      tec = tecs.find(function(t){ return String(t.id || t.nome) === String(selId); }) || null;
-    }
-    if (!tec && selNome) {
-      tec = tecs.find(function(t){ return normTexto(t.nome) === normTexto(selNome); }) || null;
-    }
-    tecnicoAtivoFiltro = tec;
-    if ($("atalhoTec") && tec) {
-      $("atalhoTec").value = String(tec.id || tec.nome);
-      if ($("tecnicoNome")) $("tecnicoNome").value = tec.nome || "";
+    var tec = tecnicoAtivoFiltro || null;
+    if ($("atalhoTec")) {
+      if (tec) {
+        $("atalhoTec").value = String(tec.id || tec.nome);
+        if ($("tecnicoNome")) $("tecnicoNome").value = tec.nome || "";
+      } else {
+        $("atalhoTec").value = "";
+        if ($("tecnicoNome")) $("tecnicoNome").value = "";
+      }
     }
     selecionarChamadoAtivo("", tec);
     bloquearCamposChamado();
@@ -1038,10 +1043,15 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
   }
 
   function init(){
+    try {
+      localStorage.removeItem(SEL_TEC_ID_KEY);
+      localStorage.removeItem(SEL_TEC_NOME_KEY);
+    } catch(e){}
+    tecnicoAtivoFiltro = null;
     popularAtalhoTecnicos();
     sincronizarTela();
     window.addEventListener("storage", function(e){
-      if (!e || e.key === CHAMADOS_KEY || e.key === TEC_KEY || e.key === REG_KEY || e.key === SEL_TEC_ID_KEY) {
+      if (!e || e.key === CHAMADOS_KEY || e.key === TEC_KEY || e.key === REG_KEY) {
         popularAtalhoTecnicos();
         sincronizarTela();
       }
