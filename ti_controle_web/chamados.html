@@ -877,7 +877,8 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     };
     var temFechamento = Boolean(item.fechamento && (item.fechamento.dataHora || item.fechamento.situacao));
     var stNorm = String(item.status || "").toLowerCase().trim();
-    if (stNorm === "aberto" && temFechamento && !ehCiclo2 && eventosContados >= 6) {
+    var encerradoPeloVolante = Boolean(item.encerradoEm) || temFechamento || stNorm === "solucionado";
+    if (stNorm !== "reaberto" && encerradoPeloVolante && (stNorm === "aberto" || stNorm === "solucionado" || stNorm === "despachado" || stNorm === "em_atendimento")) {
       item.status = "concluido";
       stNorm = "concluido";
       if (!item.encerradoEm && item.fechamento && item.fechamento.dataHora) {
@@ -1062,7 +1063,6 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
     '</div>';
   }
 
-
   function normalizarNomeArquivoCh(nome, fallback){
     var limpo = String(nome || fallback || "evidencia.jpg").replace(/[^a-zA-Z0-9._-]+/g, "_");
     return limpo || "evidencia.jpg";
@@ -1230,8 +1230,27 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
   }
 
   function render(){
-    var chamados = ler(CHAMADOS_KEY).map(normalizarChamado);
+    var rawChamados = ler(CHAMADOS_KEY);
     var tecs = ler(TEC_KEY);
+    var mudouConsolidacao = false;
+    var chamados = rawChamados.map(function(raw){
+      var antesStatus = raw && raw.status;
+      var antesVolante = raw && raw.volanteNome;
+      var norm = normalizarChamado(raw);
+      if (norm.status !== antesStatus || (norm.volanteNome && norm.volanteNome !== antesVolante)) {
+        mudouConsolidacao = true;
+      }
+      if (norm.status === "concluido") {
+        liberarVolanteDeChamado(tecs, norm.id);
+      }
+      return norm;
+    });
+    if (mudouConsolidacao) {
+      try {
+        localStorage.setItem(CHAMADOS_KEY, JSON.stringify(chamados));
+        localStorage.setItem(TEC_KEY, JSON.stringify(tecs));
+      } catch(e){}
+    }
     var bases = ler(BASES_KEY);
     var lojas = ler(LOJAS_KEY);
 
