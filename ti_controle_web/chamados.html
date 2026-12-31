@@ -875,7 +875,18 @@ button{border:0;border-radius:8px;padding:10px 15px;font-weight:bold;cursor:poin
       ida: normPerna(dRaw.ida),
       volta: normPerna(dRaw.volta)
     };
+    var temFechamento = Boolean(item.fechamento && (item.fechamento.dataHora || item.fechamento.situacao));
     var stNorm = String(item.status || "").toLowerCase().trim();
+    if (stNorm === "aberto" && temFechamento && !ehCiclo2 && eventosContados >= 6) {
+      item.status = "concluido";
+      stNorm = "concluido";
+      if (!item.encerradoEm && item.fechamento && item.fechamento.dataHora) {
+        item.encerradoEm = item.fechamento.dataHora;
+      }
+      if (!item.volanteNome && item.atendimentoEtapa1) {
+        item.volanteNome = item.atendimentoEtapa1;
+      }
+    }
     var ativoNorm = ["aberto", "despachado", "em_atendimento", "em atendimento", "aguardando", "reaberto"].indexOf(stNorm) !== -1;
     item.encerradoDefinitivo = ativoNorm ? false : Boolean(
       item.encerradoDefinitivo ||
