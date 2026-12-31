@@ -441,8 +441,16 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
       if (Array.isArray(tec.lojasIds)) permitidas = permitidas.concat(tec.lojasIds.map(String));
       if (Array.isArray(tec.lojaIds)) permitidas = permitidas.concat(tec.lojaIds.map(String));
 
-      ch = chamados.find(function(c){
+      function disponivelParaVolante(c){
         if (!chamadoEhAtivoIndex(c)) return false;
+        var st = normTexto(c.status);
+        var temFech = Boolean(c.fechamento && (c.fechamento.dataHora || c.fechamento.situacao));
+        if (st === "concluido" || st === "concluído" || st === "encerrado" || st === "finalizado") return false;
+        if (temFech && st !== "reaberto" && Number(c.ciclo || 1) < 2) return false;
+        return true;
+      }
+      ch = chamados.find(function(c){
+        if (!disponivelParaVolante(c)) return false;
         var mesmoId = tecId && String(c.volanteId || "").trim() === tecId;
         var mesmoNome = tecNome && normTexto(c.volanteNome) === tecNome;
         return mesmoId || mesmoNome;
@@ -450,7 +458,7 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
 
       if (!ch && tecNome) {
         ch = chamados.find(function(c){
-          if (!chamadoEhAtivoIndex(c)) return false;
+          if (!disponivelParaVolante(c)) return false;
           var cv = normTexto(c.volanteNome || c.tecnicoNome || c.tecnico || "");
           return cv && (cv === tecNome || cv.indexOf(tecNome) !== -1 || tecNome.indexOf(cv) !== -1);
         }) || null;
@@ -458,7 +466,7 @@ input[readonly],select:disabled{background:#f1f5f9;color:#334155;cursor:not-allo
 
       if (!ch && permitidas.length) {
         ch = chamados.find(function(c){
-          if (!chamadoEhAtivoIndex(c)) return false;
+          if (!disponivelParaVolante(c)) return false;
           var lojaId = String(c.lojaId || "").trim();
           var naLoja = lojaId && permitidas.indexOf(lojaId) !== -1;
           var semVolante = !normTexto(c.volanteNome) || normTexto(c.volanteNome) === "sem volante";
